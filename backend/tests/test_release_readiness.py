@@ -1,4 +1,9 @@
 from cryptography.fernet import Fernet
+from datetime import datetime
+
+from backend.database import SessionLocal
+from backend.aether_core.persistence_models import AetherWorkerHeartbeatRecord
+from backend.aether_core.case_store import DatabaseCaseStore
 
 from backend.aether_core import routes
 
@@ -27,14 +32,38 @@ def test_release_readiness_requires_an_explicit_worker_configuration(monkeypatch
     assert result["checks"]["worker_command_configured"] is False
     assert result["ready_for_controlled_mvp"] is False
     assert "Durable worker command is not configured" in result["controlled_mvp_blockers"]
+    assert result["checks"]["worker_heartbeat_recent"] is False
+    assert any("worker heartbeat" in item.lower() for item in result["controlled_mvp_blockers"])
 
 
-def test_release_readiness_accepts_configured_embedded_worker(monkeypatch):
+def test_release_readiness_does_not_treat_worker_configuration_as_liveness(monkeypatch):
     _configure_controlled_release(monkeypatch)
     monkeypatch.setenv("AETHER_EMBED_WORKER", "true")
 
     result = routes.release_readiness()
 
     assert result["checks"]["worker_command_configured"] is True
+    assert result["checks"]["worker_heartbeat_recent"] is False
+    assert result["ready_for_controlled_mvp"] is False
+
+
+def test_release_readiness_accepts_recent_successful_worker_heartbeat(monkeypatch):
+    _configure_controlled_release(monkeypatch)
+    monkeypatch.setenv("AETHER_EMBED_WORKER", "true")
+    DatabaseCaseStore().ensure_schema()
+    with SessionLocal() as db:
+        db.add(AetherWorkerHeartbeatRecord(
+            worker_id="test-worker",
+            last_seen_at=datetime.utcnow(),
+            last_success_at=datetime.utcnow(),
+            last_error=None,
+            processed_count=1,
+        ))
+        db.commit()
+
+    result = routes.release_readiness()
+
+    assert result["checks"]["worker_command_configured"] is True
+    assert result["checks"]["worker_heartbeat_recent"] is True
     assert result["checks"]["synthetic_mode"] is True
     assert result["ready_for_controlled_mvp"] is True
