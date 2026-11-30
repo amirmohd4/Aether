@@ -319,6 +319,7 @@ export const AetherCommandCenter: React.FC = () => {
   }
 
   async function loadWorkspace() {
+    setError('');
     try {
       const response = await fetch(API_BASE + '/api/aether/v2/me', {
         headers: authHeaders(),
@@ -338,7 +339,11 @@ export const AetherCommandCenter: React.FC = () => {
         window.localStorage.removeItem('aether.tenant_id');
         return;
       }
-      if (!response.ok) return;
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        const detail = typeof body.detail === 'string' ? body.detail : 'Aether workspace access could not be verified.';
+        throw new Error(detail || `Workspace request failed (${response.status})`);
+      }
       const body = await response.json() as Principal;
       setPrincipal(body);
       setTenantOptions([]);
@@ -409,8 +414,10 @@ export const AetherCommandCenter: React.FC = () => {
         const batchesBody = await batchesResponse.json();
         setOperatorBatches(batchesBody.batches || []);
       }
-    } catch {
-      // The command center remains usable even when workspace metadata is unavailable.
+    } catch (err) {
+      setError(err instanceof Error
+        ? `Workspace could not load: ${err.message}`
+        : 'Workspace could not load. Check the API connection and try again.');
     }
   }
 
