@@ -1,6 +1,20 @@
 # Aether GovOS MVP Release Checklist
 
-Last verified: 2026-11-21. This checklist records current evidence, not historical assertions. A checked item must have reproducible evidence from the current release candidate or deployed target.
+Last verified: 2026-11-30 for repository/CI status. Environment and external-service checks below retain their own evidence dates; do not treat historical checks as freshly revalidated.
+
+## Current candidate verification — 2026-11-30
+
+- Candidate branch: `aether-mvp-build`.
+- Candidate commit: `9ee2a0d7aab75f48bee57ce1d67f448aada781ba`.
+- Branch head was re-read from GitHub and matched this commit.
+- All nine GitHub Actions runs associated with this commit completed successfully. Relevant completed runs include Aether MVP Tests (backend-tests job), Aether MVP CI (backend and frontend jobs), Aether MVP Frontend, Aether Staging Release Smoke and Aether Administrative Action Worker.
+- The worker regression test now exercises persisted case pickup across separate engine instances; worker failure accounting and logging changes are included in the candidate.
+- These are CI results, not deployed write-path, real-browser, production-environment or live-government integration evidence.
+- No merge to `main`, production deployment, Render configuration change or Supabase production change was performed as part of this verification.
+
+**Release decision remains NO-GO for public production.** Continue toward a supervised synthetic pilot only after the outstanding browser, deployed write-path, security, operational ownership and privacy/terms gates below are evidenced.
+
+---
 
 ## Product scope — implemented in the development candidate
 
