@@ -44,7 +44,7 @@ def main() -> None:
         if response is None or response.status >= 400:
             raise RuntimeError(f"Aether frontend failed to load: {response.status if response else 'no response'}")
 
-        page.get_by_role("button", name="Open workspace").click()
+        page.get_by_role("button", name="Open workspace", exact=True).click()
         page.get_by_role("heading", name="Start a case").wait_for(timeout=20000)
 
         page.locator("textarea").first.fill("I want to open a restaurant")
