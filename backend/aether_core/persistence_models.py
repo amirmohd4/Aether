@@ -253,3 +253,15 @@ class AetherUsageRecord(Base):
 
 def utc_datetime() -> datetime:
     return datetime.utcnow()
+
+
+class AetherWorkerHeartbeatRecord(Base):
+    """Durable liveness record written after each successful worker tick."""
+    __tablename__ = "aether_v2_worker_heartbeats"
+    __table_args__ = {"schema": PERSISTENCE_SCHEMA}
+
+    worker_id = Column(String(128), primary_key=True)
+    last_seen_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    last_success_at = Column(DateTime(timezone=True), nullable=True)
+    last_error = Column(Text, nullable=True)
+    processed_count = Column(Integer, nullable=False, default=0)
