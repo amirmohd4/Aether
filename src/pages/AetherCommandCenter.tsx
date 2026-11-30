@@ -1592,15 +1592,15 @@ export const AetherCommandCenter: React.FC = () => {
                 {caseData.requirements.length > 0 && (
                   <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
                     <h3 className="font-semibold">Requirements and evidence</h3>
-                    <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                    <div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-2">
                       {caseData.requirements.map((r) => (
-                        <div key={r.name} className="rounded-xl bg-white/[0.04] p-3">
+                        <div key={r.name} className="min-w-0 rounded-xl bg-white/[0.04] p-3">
                           <div className="flex gap-2">
                             <FileText className="h-4 w-4 text-cyan-300" />
                             <span className="text-sm">{r.name}</span>
                           </div>
                           <p className="mt-1 text-[11px] text-slate-500">{r.documents.join(', ') || 'No document input'}</p>
-                          {r.source && <p className="mt-2 truncate text-[10px] text-cyan-300/70">Source-backed: {r.source}</p>}
+                          {r.source && <p className="mt-2 min-w-0 truncate break-all text-[10px] text-cyan-300/70">Source-backed: {r.source}</p>}
                         </div>
                       ))}
                     </div>
