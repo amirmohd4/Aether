@@ -4,7 +4,7 @@ from backend.database import SessionLocal
 from aether_core.case_store import DatabaseCaseStore
 from aether_core.document_store import DocumentStore
 from aether_core.notifications import NotificationService
-from aether_core.persistence_models import AetherDocumentRecord
+from aether_core.persistence_models import AetherDocumentRecord, AetherWorkerHeartbeatRecord
 from aether_core.engine import AetherExecutionEngine
 from aether_core.worker_runtime import AetherWorkerRuntime
 from aether_core.marketplace import marketplace_catalog
@@ -189,3 +189,46 @@ def test_document_upload_fails_closed_when_bucket_is_missing(monkeypatch):
     else:
         raise AssertionError("missing document bucket must fail closed")
     assert post_called["value"] is False
+
+
+
+def test_worker_execution_failure_is_recorded_as_unhealthy_heartbeat(monkeypatch):
+    worker_id = "worker-failure-heartbeat-test"
+    monkeypatch.setenv("AETHER_WORKER_ID", worker_id)
+
+    engine = AetherExecutionEngine()
+    case = engine.create_case(
+        objective="I want to register a company",
+        customer_type="business",
+        jurisdiction={"country": "India", "state": "Jammu and Kashmir"},
+        inputs={"documents": ["identity_document", "business_registration"]},
+        owner_user_id="runtime-failure-user",
+        tenant_id="runtime-failure-tenant",
+    )
+
+    with SessionLocal() as db:
+        existing = db.get(AetherWorkerHeartbeatRecord, worker_id)
+        if existing is not None:
+            db.delete(existing)
+            db.commit()
+
+    def fail_execution(*args, **kwargs):
+        raise RuntimeError("synthetic worker execution failure")
+
+    engine.execute_until_pause = fail_execution
+    runtime = AetherWorkerRuntime(engine)
+    result = runtime.run_once()
+
+    assert result["count"] >= 1
+    assert result["failed"] >= 1
+    assert any(item["case_id"] == case.case_id and item["status"] == "error"
+               for item in result["processed"])
+
+    with SessionLocal() as db:
+        heartbeat = db.get(AetherWorkerHeartbeatRecord, worker_id)
+        assert heartbeat is not None
+        assert heartbeat.last_seen_at is not None
+        assert heartbeat.last_error is not None
+        assert "case execution failure" in heartbeat.last_error
+        assert heartbeat.last_success_at is None
+        assert heartbeat.processed_count == 0
