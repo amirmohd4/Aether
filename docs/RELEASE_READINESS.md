@@ -1,6 +1,22 @@
 # Aether Release Readiness
 
-Last checked: 2026-11-21.
+Last checked: 2026-11-30 for candidate repository/CI status. Infrastructure and environment observations in the historical sections below retain their original verification dates and must not be interpreted as freshly revalidated.
+
+## Current candidate verification — 2026-11-30
+
+- Candidate branch: `aether-mvp-build`.
+- Candidate commit: `9ee2a0d7aab75f48bee57ce1d67f448aada781ba`; GitHub branch head confirmed.
+- All nine GitHub Actions runs associated with this commit completed successfully.
+- Aether MVP Tests: backend-tests job succeeded.
+- Aether MVP CI: backend and frontend jobs succeeded.
+- Aether MVP Frontend, Aether Staging Release Smoke and Aether Administrative Action Worker workflows succeeded.
+- Worker coverage includes failure-aware heartbeat reporting and persisted case pickup across separate engine instances.
+- CI does not establish deployed end-to-end write-path behavior, real-browser acceptance, deployed tenant isolation, storage/encryption behavior, rollback readiness or production availability.
+- No merge to `main`, production deployment, Render configuration change or Supabase production change was performed during this verification.
+
+**Decision: NO-GO for public production.** The candidate remains suitable for continued internal engineering and supervised synthetic staging. An invited synthetic pilot remains conditional on the outstanding release gates. Live government execution remains separately blocked on institutional authorization, authoritative effective-dated rules, approved connectors/credentials, required certification and system-of-record reconciliation.
+
+---
 
 ## Release decision
 
