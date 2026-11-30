@@ -494,14 +494,22 @@ export const AetherCommandCenter: React.FC = () => {
 
   async function submitAuth() {
     setAuthMessage('');
-    const message = await signIn(authEmail.trim(), authPassword);
-    setAuthMessage(message || 'Signed in. If access is denied, ask the Aether team to provision your pilot workspace.');
+    try {
+      const message = await signIn(authEmail.trim(), authPassword);
+      setAuthMessage(message || 'Signed in. If access is denied, ask the Aether team to provision your pilot workspace.');
+    } catch {
+      setAuthMessage('Sign-in could not reach the authentication service. Check the connection and try again.');
+    }
   }
 
   async function submitPasswordReset() {
     setAuthMessage('');
-    const message = await requestPasswordReset(authEmail.trim());
-    setAuthMessage(message || 'If an account exists for this email, a password-reset link has been sent. Check your inbox and spam folder.');
+    try {
+      const message = await requestPasswordReset(authEmail.trim());
+      setAuthMessage(message || 'If an account exists for this email, a password-reset link has been sent. Check your inbox and spam folder.');
+    } catch {
+      setAuthMessage('The password-reset service is unavailable. Try again shortly.');
+    }
   }
 
   async function submitPasswordUpdate() {
@@ -510,9 +518,13 @@ export const AetherCommandCenter: React.FC = () => {
       setAuthMessage('Use a password with at least 12 characters.');
       return;
     }
-    const message = await updatePassword(authNewPassword);
-    setAuthMessage(message || 'Password updated. You can now continue to your workspace.');
-    if (!message) setAuthMode('signin');
+    try {
+      const message = await updatePassword(authNewPassword);
+      setAuthMessage(message || 'Password updated. You can now continue to your workspace.');
+      if (!message) setAuthMode('signin');
+    } catch {
+      setAuthMessage('The password could not be updated. The recovery link may have expired; request a new one.');
+    }
   }
 
   async function startCase() {
