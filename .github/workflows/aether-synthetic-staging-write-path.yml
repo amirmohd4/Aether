@@ -1,0 +1,40 @@
+name: Aether Synthetic Staging Write Path
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type RUN_SYNTHETIC_STAGING_WRITE_PATH to create a synthetic staging case"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aether-synthetic-staging-write-path
+  cancel-in-progress: false
+
+jobs:
+  synthetic-write-path:
+    if: ${{ inputs.confirmation == 'RUN_SYNTHETIC_STAGING_WRITE_PATH' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      AETHER_API_URL: ${{ vars.AETHER_STAGING_API_URL || 'https://aether-staging.onrender.com' }}
+      AETHER_STAGING_TENANT_ID: ${{ secrets.AETHER_STAGING_TENANT_ID }}
+      AETHER_STAGING_CITIZEN_TOKEN: ${{ secrets.AETHER_STAGING_CITIZEN_TOKEN }}
+      AETHER_STAGING_OFFICER_TOKEN: ${{ secrets.AETHER_STAGING_OFFICER_TOKEN }}
+    steps:
+      - name: Check out candidate
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run authenticated synthetic write-path acceptance
+        run: |
+          python -m pip install --disable-pip-version-check httpx
+          python scripts/staging_write_path_smoke.py
