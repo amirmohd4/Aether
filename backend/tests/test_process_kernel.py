@@ -586,3 +586,37 @@ def test_escalation_engine_surfaces_safety_and_human_boundaries():
     assert result["level"] in {"high", "critical"}
     assert result["supervisor_attention"] is True
     assert result["statutory_decision_automation"] is False
+
+
+def test_administrative_worker_rejects_unknown_operation_instead_of_faking_completion():
+    from aether_core.administrative_worker import AdministrativeWorker
+    from aether_core.workers import WorkerContext
+
+    worker = AdministrativeWorker()
+    result = worker.execute(WorkerContext(
+        case_id="CASE-UNKNOWN-OP",
+        department="Aether",
+        operation="unregistered_operation",
+        payload={},
+    ))
+
+    assert result["status"] == "rejected"
+    assert "Unsupported AdministrativeWorker operation" in result["result"]["reason"]
+
+
+def test_administrative_worker_prepares_known_recipe_atom_explicitly():
+    from aether_core.administrative_worker import AdministrativeWorker
+    from aether_core.workers import WorkerContext
+
+    worker = AdministrativeWorker()
+    result = worker.execute(WorkerContext(
+        case_id="CASE-KNOWN-ATOM",
+        department="Aether",
+        operation="prepare_certificate",
+        payload={},
+    ))
+
+    assert result["status"] == "completed"
+    assert result["result"]["operation"] == "prepare_certificate"
+    assert result["result"]["work_atom"] == "prepare_certificate"
+    assert result["result"]["authority_boundary"] is True
