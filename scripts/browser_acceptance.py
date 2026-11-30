@@ -96,10 +96,18 @@ def main() -> None:
         page.get_by_text("completed", exact=True).last.wait_for(timeout=20000)
         page.get_by_text("Audit trail", exact=True).wait_for(timeout=10000)
 
+        # Check the completed workspace at a narrow mobile viewport as well.
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(300)
+        mobile_width = page.evaluate("document.documentElement.scrollWidth")
+        if mobile_width > 392:
+            raise RuntimeError(f"Mobile workspace overflows horizontally: {mobile_width}px")
+
         if page_errors:
             raise RuntimeError("Browser runtime errors: " + " | ".join(page_errors))
 
         print("BROWSER_ACCEPTANCE=passed")
+        print("RESPONSIVE_ACCEPTANCE=390px mobile viewport passed")
         print("FLOW=public overview -> workspace -> objective understanding -> synthetic case -> generated evidence -> upload -> document vault -> synthetic task graph -> simulated officer review -> completed case -> audit trail")
         print("GOVERNMENT_INTEGRATION=none")
         print("REAL_PERSONAL_DATA=none")
