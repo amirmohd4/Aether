@@ -39,6 +39,14 @@ jobs:
           status=$?
           set -e
           test "$status" -eq 2
+      - name: Verify deployed synthetic write-path runner is valid and fails closed without credentials
+        run: |
+          python -m py_compile ../scripts/staging_write_path_smoke.py
+          set +e
+          env -u AETHER_STAGING_TENANT_ID -u AETHER_STAGING_CITIZEN_TOKEN -u AETHER_STAGING_OFFICER_TOKEN python ../scripts/staging_write_path_smoke.py
+          status=$?
+          set -e
+          test "$status" -eq 1
 
   frontend:
     runs-on: ubuntu-latest
