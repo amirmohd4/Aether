@@ -101,7 +101,26 @@ def main() -> None:
         page.wait_for_timeout(300)
         mobile_width = page.evaluate("document.documentElement.scrollWidth")
         if mobile_width > 392:
-            raise RuntimeError(f"Mobile workspace overflows horizontally: {mobile_width}px")
+            offenders = page.evaluate("""() => Array.from(document.querySelectorAll('body *'))
+              .map((element) => {
+                const rect = element.getBoundingClientRect();
+                return {
+                  tag: element.tagName,
+                  className: typeof element.className === 'string' ? element.className.slice(0, 180) : '',
+                  text: (element.innerText || '').slice(0, 90),
+                  left: Math.round(rect.left),
+                  right: Math.round(rect.right),
+                  width: Math.round(rect.width),
+                  scrollWidth: element.scrollWidth
+                };
+              })
+              .filter((item) => item.right > window.innerWidth + 2 || item.left < -2)
+              .sort((a, b) => b.right - a.right)
+              .slice(0, 12)""")
+            raise RuntimeError(
+                f"Mobile workspace overflows horizontally: {mobile_width}px; "
+                f"offending elements: {offenders}"
+            )
 
         if page_errors:
             raise RuntimeError("Browser runtime errors: " + " | ".join(page_errors))
