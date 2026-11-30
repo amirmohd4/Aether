@@ -1630,9 +1630,9 @@ export const AetherCommandCenter: React.FC = () => {
                   <div className="rounded-2xl border border-violet-300/20 bg-violet-300/5 p-5">
                     <div className="flex items-center gap-2">
                       <UserRound className="h-5 w-5 text-violet-300" />
-                      <h3 className="font-semibold">Simulated human-review checkpoint</h3>
+                      <h3 className="font-semibold">Simulated human-review actions</h3>
                       <p className="mt-2 text-xs text-violet-100/80">
-                        These controls record a demo decision inside Aether only. They do not represent a real government officer, statutory approval, or official rejection.
+                        Pending controls record a simulated decision inside Aether only. Completed actions remain in the case history; none represents a real government officer, statutory approval, or official rejection.
                       </p>
                     </div>
                     {caseData.human_actions.map((action) => {
