@@ -59,7 +59,14 @@ def main() -> None:
 
         page.locator("textarea").first.fill("I want to open a restaurant")
         page.get_by_role("button", name="Understand objective first").click()
-        page.get_by_text("Aether understanding").wait_for(timeout=20000)
+        try:
+            page.get_by_text("Aether understanding", exact=True).wait_for(timeout=20000)
+        except Exception as exc:
+            visible_text = page.locator("body").inner_text()[:5000]
+            raise RuntimeError(
+                "Objective understanding response did not render its result panel. "
+                f"Visible page text: {visible_text}"
+            ) from exc
 
         page.get_by_role("button", name="Start Aether execution").click()
         page.get_by_text("Guided document intake").wait_for(timeout=30000)
