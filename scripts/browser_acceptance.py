@@ -94,6 +94,8 @@ def main() -> None:
             approval.first.click()
             page.wait_for_timeout(400)
         page.get_by_text("completed", exact=True).last.wait_for(timeout=20000)
+        if approval.count() > 0:
+            raise RuntimeError("Completed human actions still expose approval controls")
         page.get_by_text("Audit trail", exact=True).wait_for(timeout=10000)
 
         # Check the completed workspace at a narrow mobile viewport as well.
