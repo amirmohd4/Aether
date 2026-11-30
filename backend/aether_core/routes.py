@@ -949,7 +949,7 @@ def operator_queue(
     principal: Principal = Depends(require_scope("cases:read")),
 ):
     """Return highest-attention cases for an authorised operator."""
-    if principal.role.lower() not in {"officer", "department_admin", "admin"}:
+    if principal.auth_mode != "none" and principal.role.lower() not in {"officer", "department_admin", "admin"}:
         raise HTTPException(status_code=403, detail="Operator queue requires an operator role")
     cases = _list_visible_cases(principal, limit=max(1, min(limit, 100)))
     briefs = []
@@ -972,7 +972,7 @@ def operator_workload(
     limit: int = 100,
     principal: Principal = Depends(require_scope("cases:read")),
 ):
-    if principal.role.lower() not in {"officer", "department_admin", "admin"}:
+    if principal.auth_mode != "none" and principal.role.lower() not in {"officer", "department_admin", "admin"}:
         raise HTTPException(status_code=403, detail="Operator workload requires an operator role")
     visible = _list_visible_cases(principal, limit=max(1, min(limit, 100)))
     cases = []
