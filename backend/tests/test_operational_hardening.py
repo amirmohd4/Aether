@@ -97,9 +97,12 @@ def test_worker_runtime_processes_cases_and_notification_outbox():
         owner_user_id="runtime-user",
         tenant_id="runtime-tenant",
     )
-    runtime = AetherWorkerRuntime(engine)
+    # Reconstruct the engine to model a separate worker process reading
+    # the case from durable persistence rather than sharing in-memory state.
+    runtime = AetherWorkerRuntime(AetherExecutionEngine())
     result = runtime.run_once()
     assert result["count"] >= 1
+    assert any(item["case_id"] == case.case_id for item in result["processed"])
     assert result["notifications"]["remaining"] >= 0
 
 
