@@ -1635,46 +1635,54 @@ export const AetherCommandCenter: React.FC = () => {
                         These controls record a demo decision inside Aether only. They do not represent a real government officer, statutory approval, or official rejection.
                       </p>
                     </div>
-                    {caseData.human_actions.map((action) => (
-                      <div key={action.task_id} className="mt-4 flex flex-col gap-3 rounded-xl bg-black/20 p-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                          <p className="text-sm font-medium">{action.task}</p>
-                          <p className="mt-1 text-xs text-slate-400">{action.reason}</p>
-                        </div>
-                        {principal && ['officer', 'department_admin', 'admin'].includes(principal.role.toLowerCase()) ? (
-                          <div className="w-full space-y-2 sm:max-w-md">
-                            <textarea
-                              value={humanNotes[action.task_id] || ''}
-                              onChange={(e) =>
-                                setHumanNotes((current) => ({
-                                  ...current,
-                                  [action.task_id]: e.target.value,
-                                }))
-                              }
-                              placeholder="Decision note (optional)"
-                              rows={2}
-                              className="w-full rounded-lg border border-white/10 bg-slate-950 p-2 text-xs text-slate-200"
-                            />
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                onClick={() => continueHumanTask(action.task_id, true)}
-                                disabled={loading}
-                                className="rounded-lg bg-violet-300 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50"
-                              >
-                                Record simulated approval
-                              </button>
-                              <button
-                                onClick={() => continueHumanTask(action.task_id, false)}
-                                disabled={loading}
-                                className="rounded-lg border border-red-300/20 bg-red-300/10 px-4 py-2 text-xs font-bold text-red-100 disabled:opacity-50"
-                              >
-                                Record simulated rejection
-                              </button>
-                            </div>
+                    {caseData.human_actions.map((action) => {
+                      const actionStatus = caseData.tasks?.[action.task_id]?.status || 'unknown';
+                      const actionPending = actionStatus === 'human_review';
+                      return (
+                        <div key={action.task_id} className="mt-4 flex flex-col gap-3 rounded-xl bg-black/20 p-4 sm:flex-row sm:items-center sm:justify-between">
+                          <div>
+                            <p className="text-sm font-medium">{action.task}</p>
+                            <p className="mt-1 text-xs text-slate-400">{action.reason}</p>
                           </div>
-                        ) : null}
-                      </div>
-                    ))}
+                          {actionPending && principal && ['officer', 'department_admin', 'admin'].includes(principal.role.toLowerCase()) ? (
+                            <div className="w-full space-y-2 sm:max-w-md">
+                              <textarea
+                                value={humanNotes[action.task_id] || ''}
+                                onChange={(e) =>
+                                  setHumanNotes((current) => ({
+                                    ...current,
+                                    [action.task_id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Decision note (optional)"
+                                rows={2}
+                                className="w-full rounded-lg border border-white/10 bg-slate-950 p-2 text-xs text-slate-200"
+                              />
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  onClick={() => continueHumanTask(action.task_id, true)}
+                                  disabled={loading}
+                                  className="rounded-lg bg-violet-300 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50"
+                                >
+                                  Record simulated approval
+                                </button>
+                                <button
+                                  onClick={() => continueHumanTask(action.task_id, false)}
+                                  disabled={loading}
+                                  className="rounded-lg border border-red-300/20 bg-red-300/10 px-4 py-2 text-xs font-bold text-red-100 disabled:opacity-50"
+                                >
+                                  Record simulated rejection
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="rounded-full border border-white/10 px-3 py-1 text-[10px] uppercase text-slate-400">
+                              {actionStatus === 'completed' ? 'Recorded in Aether' : actionStatus.replace('_', ' ')}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
