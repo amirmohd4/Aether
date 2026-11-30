@@ -40,6 +40,16 @@ def main() -> None:
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
         page.on("pageerror", lambda error: page_errors.append(str(error)))
 
+        # The local no-auth test backend returns a demo principal. Present the
+        # officer workspace role in the browser so the synthetic review controls
+        # are exercised; the backend's no-auth mode remains isolated to CI.
+        def present_officer_workspace(route):
+            upstream = route.fetch()
+            payload = upstream.json()
+            payload["role"] = "officer"
+            route.fulfill(response=upstream, json=payload)
+
+        page.route("**/api/aether/v2/me", present_officer_workspace)
         response = page.goto(APP_URL, wait_until="networkidle", timeout=60000)
         if response is None or response.status >= 400:
             raise RuntimeError(f"Aether frontend failed to load: {response.status if response else 'no response'}")
@@ -65,11 +75,25 @@ def main() -> None:
         page.get_by_text("Document uploaded and hashed successfully.", exact=True).wait_for(timeout=30000)
         page.get_by_text("Document vault", exact=True).wait_for(timeout=10000)
 
+        # Exercise the full synthetic graph and the officer-facing review controls
+        # as a second case, using only the product's explicit fictional evidence.
+        page.get_by_label("Use demo evidence for a full synthetic run").check()
+        page.get_by_role("button", name="Run another case").click()
+        page.get_by_text("Simulated human-review checkpoint", exact=True).wait_for(timeout=30000)
+        approval = page.get_by_role("button", name="Record simulated approval", exact=True)
+        for _ in range(8):
+            if approval.count() == 0:
+                break
+            approval.first.click()
+            page.wait_for_timeout(400)
+        page.get_by_text("completed", exact=True).last.wait_for(timeout=20000)
+        page.get_by_text("Audit trail", exact=True).wait_for(timeout=10000)
+
         if page_errors:
             raise RuntimeError("Browser runtime errors: " + " | ".join(page_errors))
 
         print("BROWSER_ACCEPTANCE=passed")
-        print("FLOW=public overview -> workspace -> objective understanding -> synthetic case -> generated evidence -> upload -> document vault")
+        print("FLOW=public overview -> workspace -> objective understanding -> synthetic case -> generated evidence -> upload -> document vault -> synthetic task graph -> simulated officer review -> completed case -> audit trail")
         print("GOVERNMENT_INTEGRATION=none")
         print("REAL_PERSONAL_DATA=none")
         browser.close()
