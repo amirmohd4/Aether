@@ -899,9 +899,9 @@ export const AetherCommandCenter: React.FC = () => {
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100">
-      <div className="mx-auto max-w-7xl px-5 py-8 lg:px-8">
-        <header className="mb-8 flex flex-col gap-4 border-b border-white/10 pb-6 md:flex-row md:items-end md:justify-between">
+    <main className="min-h-screen min-w-0 bg-slate-950 text-slate-100">
+      <div className="mx-auto min-w-0 max-w-7xl px-5 py-8 lg:px-8">
+        <header className="mb-8 flex min-w-0 flex-col gap-4 border-b border-white/10 pb-6 md:flex-row md:items-end md:justify-between">
           <div>
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-cyan-300">
               <Globe2 className="h-4 w-4" /> Aether GovOS
@@ -913,7 +913,7 @@ export const AetherCommandCenter: React.FC = () => {
               Objective → understanding → requirements → work graph → parallel execution → verification → human authority → outcome.
             </p>
           </div>
-          <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-slate-300">
+          <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-slate-300">
             {tenantOptions.length > 1 && (
               <select
                 value={selectedTenantId}
@@ -942,8 +942,8 @@ export const AetherCommandCenter: React.FC = () => {
           </div>
         </header>
 
-        <section className="grid gap-6 lg:grid-cols-[380px_1fr]">
-          <aside className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+        <section className="grid min-w-0 gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
+          <aside className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
             <h2 className="text-lg font-semibold">Start a case</h2>
             <p className="mt-1 text-xs text-slate-400">
               Describe the real-world objective instead of navigating department forms.
@@ -1221,7 +1221,7 @@ export const AetherCommandCenter: React.FC = () => {
             </div>
           </aside>
 
-          <section className="space-y-6">
+          <section className="min-w-0 space-y-6">
             {!caseData ? (
               <div className="flex min-h-[520px] items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] text-center">
                 <div className="max-w-md">
