@@ -258,6 +258,22 @@ def release_readiness():
     except Exception:
         admin_action_queue_schema = False
 
+    try:
+        from datetime import datetime, timedelta
+        from .persistence_models import AetherWorkerHeartbeatRecord
+        from .case_store import DatabaseCaseStore
+        DatabaseCaseStore().ensure_schema()
+        heartbeat_cutoff = datetime.utcnow() - timedelta(
+            seconds=max(10, int(os.getenv("AETHER_WORKER_HEARTBEAT_MAX_AGE_SECONDS", "30")))
+        )
+        with SessionLocal() as db:
+            worker_heartbeat_recent = db.query(AetherWorkerHeartbeatRecord).filter(
+                AetherWorkerHeartbeatRecord.last_seen_at >= heartbeat_cutoff,
+                AetherWorkerHeartbeatRecord.last_error.is_(None),
+            ).count() > 0
+    except Exception:
+        worker_heartbeat_recent = False
+
     checks = {
         "database_url": bool(os.getenv("DATABASE_URL")),
         "supabase_auth": os.getenv("AETHER_AUTH_MODE", "none").strip().lower() == "supabase",
@@ -282,6 +298,7 @@ def release_readiness():
             os.getenv("AETHER_EMBED_WORKER", "false").strip().lower() == "true"
             or bool(os.getenv("AETHER_WORKER_COMMAND", "").strip())
         ),
+        "worker_heartbeat_recent": worker_heartbeat_recent,
         "legacy_api_quarantined": os.getenv("AETHER_ENABLE_LEGACY_API", "true").strip().lower() == "false",
         "synthetic_mode": not engine.workers.production_connectors_configured(),
     }
@@ -294,6 +311,7 @@ def release_readiness():
         ("private_document_storage", "Private document storage is missing or upload limits are not enforced"),
         ("legacy_api_quarantined", "Legacy API routes are not quarantined"),
         ("worker_command_configured", "Durable worker command is not configured"),
+        ("worker_heartbeat_recent", "No successful durable worker heartbeat within the allowed freshness window"),
         ("synthetic_mode", "Controlled beta must use synthetic government systems"),
     ]:
         if not checks[check]:
