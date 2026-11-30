@@ -1234,7 +1234,7 @@ export const AetherCommandCenter: React.FC = () => {
               </div>
             ) : (
               <>
-                <div className="grid gap-3 sm:grid-cols-5">
+                <div className="grid min-w-0 gap-3 sm:grid-cols-5">
                   <Metric label="Service" value={caseData.summary.service_name || 'Unresolved'} />
                   <Metric label="Tasks" value={`${caseData.summary.tasks_completed}/${caseData.summary.tasks_total}`} />
                   <Metric label="Progress" value={`${completedPercent}%`} />
@@ -1801,9 +1801,9 @@ export const AetherCommandCenter: React.FC = () => {
 };
 
 const Metric = ({ label, value }: { label: string; value: string }) => (
-  <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
+  <div className="min-w-0 rounded-xl border border-white/10 bg-white/[0.04] p-4">
     <p className="text-[11px] uppercase tracking-wide text-slate-500">{label}</p>
-    <p className="mt-1 truncate text-xl font-bold">{value}</p>
+    <p className="mt-1 min-w-0 truncate text-xl font-bold">{value}</p>
   </div>
 );
 
