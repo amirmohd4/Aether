@@ -30,6 +30,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession(data.session);
         setLoading(false);
       }
+    }).catch(() => {
+      // A failed session restore must not leave the entire workspace loading forever.
+      if (mounted) {
+        setSession(null);
+        setLoading(false);
+      }
     });
 
     const { data: subscription } = supabase.auth.onAuthStateChange((event, nextSession) => {
