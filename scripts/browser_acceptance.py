@@ -86,7 +86,7 @@ def main() -> None:
         # as a second case, using only the product's explicit fictional evidence.
         page.get_by_label("Use demo evidence for a full synthetic run").check()
         page.get_by_role("button", name="Run another case").click()
-        page.get_by_text("Simulated human-review checkpoint", exact=True).wait_for(timeout=30000)
+        page.get_by_text("Simulated human-review actions", exact=True).wait_for(timeout=30000)
         approval = page.get_by_role("button", name="Record simulated approval", exact=True)
         for _ in range(8):
             if approval.count() == 0:
