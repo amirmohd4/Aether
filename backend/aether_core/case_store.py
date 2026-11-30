@@ -21,6 +21,7 @@ from .persistence_models import (
     AetherApiKeyRecord,
     AetherAdminActionRecord,
     AetherAdminWorkItemRecord,
+    AetherWorkerHeartbeatRecord,
 )
 
 
@@ -63,6 +64,7 @@ class DatabaseCaseStore:
                 AetherApiKeyRecord,
                 AetherAdminActionRecord,
                 AetherAdminWorkItemRecord,
+                AetherWorkerHeartbeatRecord,
             ):
                 model.__table__.create(bind=engine, checkfirst=True)
             self._schema_ready = True
