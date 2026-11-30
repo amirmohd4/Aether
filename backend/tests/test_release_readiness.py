@@ -20,6 +20,14 @@ def _configure_controlled_release(monkeypatch):
     monkeypatch.delenv("AETHER_WORKER_DISABLED", raising=False)
     monkeypatch.delenv("AETHER_EMBED_WORKER", raising=False)
     monkeypatch.delenv("AETHER_WORKER_COMMAND", raising=False)
+
+    # Tests share the local SQLite database. Clear prior worker state so each
+    # readiness assertion proves only the heartbeat created by that test.
+    DatabaseCaseStore().ensure_schema()
+    with SessionLocal() as db:
+        db.query(AetherWorkerHeartbeatRecord).delete()
+        db.commit()
+
     monkeypatch.setattr(routes.document_store, "storage_ready", lambda: True)
 
 
@@ -50,7 +58,6 @@ def test_release_readiness_does_not_treat_worker_configuration_as_liveness(monke
 def test_release_readiness_accepts_recent_successful_worker_heartbeat(monkeypatch):
     _configure_controlled_release(monkeypatch)
     monkeypatch.setenv("AETHER_EMBED_WORKER", "true")
-    DatabaseCaseStore().ensure_schema()
     with SessionLocal() as db:
         db.add(AetherWorkerHeartbeatRecord(
             worker_id="test-worker",
