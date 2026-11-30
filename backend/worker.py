@@ -33,6 +33,7 @@ def run_background_worker() -> None:
             print(
                 "[Aether Worker] tick "
                 f"processed={result.get('count', 0)} "
+                f"failed={result.get('failed', 0)} "
                 f"notifications={result.get('notifications', {})}",
                 flush=True,
             )
