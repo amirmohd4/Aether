@@ -72,10 +72,24 @@ class AetherWorkerRuntime:
                 self.engine.store.release_case(case_id, self.worker_id)
 
         dispatch = self.notifications.dispatch_queued()
-        self._record_heartbeat(processed_count=len(processed))
+        failures = [
+            item for item in processed
+            if item.get("status") == "error"
+        ]
+        heartbeat_error = None
+        if failures:
+            failed_cases = ", ".join(item["case_id"] for item in failures[:5])
+            heartbeat_error = (
+                f"{len(failures)} case execution failure(s): {failed_cases}"
+            )[:1000]
+        self._record_heartbeat(
+            processed_count=len(processed) - len(failures),
+            error=heartbeat_error,
+        )
         return {
             "processed": processed,
             "count": len(processed),
+            "failed": len(failures),
             "notifications": dispatch,
         }
 
