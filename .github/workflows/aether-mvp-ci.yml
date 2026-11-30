@@ -70,6 +70,7 @@ jobs:
       AETHER_ENV: development
       AETHER_AUTH_MODE: none
       AETHER_SYNTHETIC_ONLY_DOCUMENTS: "true"
+      AETHER_CORS_ORIGINS: http://127.0.0.1:4173
       DATABASE_URL: sqlite:///./aether_browser_ci.db
       PYTHONPATH: .:..
       VITE_API_URL: http://127.0.0.1:8081
