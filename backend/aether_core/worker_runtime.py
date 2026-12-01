@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 from typing import Any, Dict
 
+from .admin_action_queue import AdminActionQueue
 from .engine import AetherExecutionEngine
 from .notifications import NotificationService
 from backend.database import SessionLocal
@@ -13,11 +14,12 @@ from .persistence_models import AetherWorkerHeartbeatRecord
 
 
 class AetherWorkerRuntime:
-    """Operational worker with durable case leases and notification dispatch."""
+    """Operational worker for cases, internal actions, and notifications."""
 
     def __init__(self, engine: AetherExecutionEngine | None = None) -> None:
         self.engine = engine or AetherExecutionEngine()
         self.notifications = NotificationService(SessionLocal)
+        self.admin_actions = AdminActionQueue()
         self.worker_id = os.getenv(
             "AETHER_WORKER_ID",
             f"{socket.gethostname()}:{os.getpid()}",
@@ -38,7 +40,8 @@ class AetherWorkerRuntime:
             db.commit()
 
     def run_once(self, limit: int = 25) -> Dict[str, Any]:
-        candidates = self.engine.store.list(limit=max(1, min(limit, 100)))
+        safe_limit = max(1, min(limit, 100))
+        candidates = self.engine.store.list(limit=safe_limit)
         processed = []
         for summary in candidates:
             if summary.get("status") not in {"executing", "waiting", "exception"}:
@@ -71,17 +74,36 @@ class AetherWorkerRuntime:
             finally:
                 self.engine.store.release_case(case_id, self.worker_id)
 
-        dispatch = self.notifications.dispatch_queued()
+        # Approved administrative actions create durable internal work items.
+        # This is deliberately part of the existing worker: no separate
+        # GitHub Actions URL/token is required, and no external government
+        # connector or statutory action is invoked here.
+        admin_action_error = None
+        try:
+            admin_action_dispatch = self.admin_actions.dispatch(limit=safe_limit)
+        except Exception as exc:
+            admin_action_error = f"{type(exc).__name__}: {exc}"[:1000]
+            admin_action_dispatch = {
+                "inspected": 0,
+                "dispatched": 0,
+                "failed_or_exhausted": 1,
+                "error": admin_action_error,
+            }
+
+        notification_dispatch = self.notifications.dispatch_queued()
         failures = [
             item for item in processed
             if item.get("status") == "error"
         ]
-        heartbeat_error = None
+        heartbeat_errors = []
         if failures:
             failed_cases = ", ".join(item["case_id"] for item in failures[:5])
-            heartbeat_error = (
+            heartbeat_errors.append(
                 f"{len(failures)} case execution failure(s): {failed_cases}"
-            )[:1000]
+            )
+        if admin_action_error:
+            heartbeat_errors.append(f"administrative action dispatch failed: {admin_action_error}")
+        heartbeat_error = "; ".join(heartbeat_errors)[:1000] or None
         self._record_heartbeat(
             processed_count=len(processed) - len(failures),
             error=heartbeat_error,
@@ -90,7 +112,8 @@ class AetherWorkerRuntime:
             "processed": processed,
             "count": len(processed),
             "failed": len(failures),
-            "notifications": dispatch,
+            "admin_actions": admin_action_dispatch,
+            "notifications": notification_dispatch,
         }
 
     def run_forever(self, interval_seconds: int = 5) -> None:
