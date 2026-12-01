@@ -17,7 +17,7 @@ def test_document_text_is_encrypted_at_rest_and_decrypted_for_trusted_workers(tm
     monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
     monkeypatch.setenv("AETHER_ENCRYPTION_KEY", Fernet.generate_key().decode())
 
-    content = b"owner: Confidential Owner\nparcel: P-123\narea: 2.5 acres"
+    content = b"owner: Confidential Owner\\nparcel: P-123\\narea: 2.5 acres"
     document = DocumentStore().save(
         "case-security",
         "tenant-security",
@@ -87,7 +87,7 @@ def test_worker_runtime_uses_a_durable_case_lease():
     store.release_case(case.case_id, "worker-b")
 
 
-def test_worker_runtime_processes_cases_and_notification_outbox():
+def test_worker_runtime_processes_cases_notifications_and_admin_actions(monkeypatch):
     engine = AetherExecutionEngine()
     case = engine.create_case(
         objective="I want to register a company",
@@ -100,10 +100,22 @@ def test_worker_runtime_processes_cases_and_notification_outbox():
     # Reconstruct the engine to model a separate worker process reading
     # the case from durable persistence rather than sharing in-memory state.
     runtime = AetherWorkerRuntime(AetherExecutionEngine())
+    calls = []
+    monkeypatch.setattr(
+        runtime.admin_actions,
+        "dispatch",
+        lambda limit=20: calls.append(limit) or {
+            "inspected": 1,
+            "dispatched": 1,
+            "failed_or_exhausted": 0,
+        },
+    )
     result = runtime.run_once()
     assert result["count"] >= 1
     assert any(item["case_id"] == case.case_id for item in result["processed"])
     assert result["notifications"]["remaining"] >= 0
+    assert result["admin_actions"]["dispatched"] == 1
+    assert calls == [25]
 
 
 def test_marketplace_exposes_all_mvp_services_as_sandbox_contracts():
@@ -111,7 +123,6 @@ def test_marketplace_exposes_all_mvp_services_as_sandbox_contracts():
     assert catalog["count"] == 61
     assert all(item["sandbox"] is True for item in catalog["apis"])
     assert all(item["live_connector_required"] is True for item in catalog["apis"])
-
 
 
 def test_document_store_rejects_mismatched_binary_signature(tmp_path, monkeypatch):
@@ -126,7 +137,7 @@ def test_document_store_rejects_mismatched_binary_signature(tmp_path, monkeypatc
             "case-signature",
             "tenant-signature",
             "passport_document",
-            'bad"\nname.pdf',
+            'bad"\\nname.pdf',
             b"not a pdf",
             "application/pdf",
         )
@@ -192,7 +203,6 @@ def test_document_upload_fails_closed_when_bucket_is_missing(monkeypatch):
     else:
         raise AssertionError("missing document bucket must fail closed")
     assert post_called["value"] is False
-
 
 
 def test_worker_execution_failure_is_recorded_as_unhealthy_heartbeat(monkeypatch):
