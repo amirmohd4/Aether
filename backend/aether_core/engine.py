@@ -413,7 +413,7 @@ class AetherExecutionEngine:
                 "idempotency_key": task.idempotency_key,
             })
             try:
-                result = worker.execute(WorkerContext(
+                execute_worker = lambda: worker.execute(WorkerContext(
                     case_id=case.case_id,
                     department=definition.department,
                     operation=operation,
@@ -514,6 +514,7 @@ class AetherExecutionEngine:
                         "idempotency_key": task.idempotency_key,
                     },
                 ))
+                result = self.queue.run_with_heartbeat(queue_id, worker_id, execute_worker) if queue_id is not None else execute_worker()
 
                 if queue_id is not None:
                     self.queue.assert_lease(queue_id, worker_id)
@@ -532,9 +533,10 @@ class AetherExecutionEngine:
                         "task_id": definition.id,
                         "request_id": result.get("request_id"),
                     })
-                    self._checkpoint_task(case, task)
                     if queue_id is not None:
-                        self.queue.complete(queue_id, worker_id)
+                        self.queue.complete_with_checkpoint(queue_id, worker_id, case.case_id, task)
+                    else:
+                        self._checkpoint_task(case, task)
                     return
 
                 if result.get("status") == "rejected":
@@ -593,14 +595,16 @@ class AetherExecutionEngine:
                             "risk_level": verification.risk_level,
                             "findings": verification.as_dict()["findings"],
                         })
-                        self._checkpoint_task(case, task)
                         if queue_id is not None:
-                            self.queue.complete(queue_id, worker_id)
+                            self.queue.complete_with_checkpoint(queue_id, worker_id, case.case_id, task)
+                        else:
+                            self._checkpoint_task(case, task)
                         return
 
                 task.status = TaskStatus.COMPLETED
                 task.completed_at = now_iso()
-                self._checkpoint_task(case, task)
+                if queue_id is None:
+                    self._checkpoint_task(case, task)
                 self._emit(case, "task.completed", definition.worker, {
                     "task_id": definition.id,
                     "attempts": task.attempts,
@@ -612,7 +616,7 @@ class AetherExecutionEngine:
                 elif definition.id == "cross_record_reconciliation":
                     self._reconcile_restaurant(case)
                 if queue_id is not None:
-                    self.queue.complete(queue_id, worker_id)
+                    self.queue.complete_with_checkpoint(queue_id, worker_id, case.case_id, task)
                 return
             except LeaseLostError:
                 return
