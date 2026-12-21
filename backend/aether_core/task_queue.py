@@ -8,7 +8,7 @@ from threading import Lock
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from sqlalchemy import and_
+from sqlalchemy import and_, or_
 from .case_store import DatabaseCaseStore
 from .persistence_models import AetherTaskQueueRecord
 from backend.database import SessionLocal
@@ -22,6 +22,10 @@ class TaskClaim:
     worker_id: str
     attempts: int
     payload: Dict[str, Any]
+
+
+class LeaseLostError(RuntimeError):
+    """Raised when a worker tries to mutate a task after its lease was lost."""
 
 
 class DurableTaskQueue:
@@ -115,39 +119,62 @@ class DurableTaskQueue:
                 payload=row.payload or {},
             )
 
-    def complete(self, queue_id: int) -> None:
-        self._ensure_schema()
-        with SessionLocal() as db:
-            row = db.get(AetherTaskQueueRecord, queue_id)
-            if row is None:
-                raise KeyError(queue_id)
-            row.status = self.COMPLETED
-            row.locked_by = None
-            row.lease_until = None
-            row.last_error = None
-            db.commit()
-
-    def fail(
-        self,
-        queue_id: int,
-        error: str,
-        retry: bool = True,
-        retry_delay_seconds: int = 5,
-    ) -> None:
+    def assert_lease(self, queue_id: int, worker_id: str) -> None:
+        """Fail closed unless this worker still owns an unexpired RUNNING lease."""
         self._ensure_schema()
         now = datetime.utcnow()
         with SessionLocal() as db:
-            row = db.get(AetherTaskQueueRecord, queue_id)
-            if row is None:
-                raise KeyError(queue_id)
+            owned = db.query(AetherTaskQueueRecord.id).filter(
+                AetherTaskQueueRecord.id == queue_id,
+                AetherTaskQueueRecord.status == self.RUNNING,
+                AetherTaskQueueRecord.locked_by == worker_id,
+                AetherTaskQueueRecord.lease_until.isnot(None),
+                AetherTaskQueueRecord.lease_until >= now,
+            ).first()
+            if owned is None:
+                raise LeaseLostError("Task lease is no longer owned by this worker")
+
+    def complete(self, queue_id: int, worker_id: str) -> None:
+        self._ensure_schema()
+        now = datetime.utcnow()
+        with SessionLocal() as db:
+            updated = db.query(AetherTaskQueueRecord).filter(
+                AetherTaskQueueRecord.id == queue_id,
+                AetherTaskQueueRecord.status == self.RUNNING,
+                AetherTaskQueueRecord.locked_by == worker_id,
+                AetherTaskQueueRecord.lease_until.isnot(None),
+                AetherTaskQueueRecord.lease_until >= now,
+            ).update({
+                AetherTaskQueueRecord.status: self.COMPLETED,
+                AetherTaskQueueRecord.locked_by: None,
+                AetherTaskQueueRecord.lease_until: None,
+                AetherTaskQueueRecord.last_error: None,
+            }, synchronize_session=False)
+            if updated != 1:
+                raise LeaseLostError("Task lease is no longer owned by this worker")
+            db.commit()
+
+    def fail(self, queue_id: int, error: str, worker_id: str, retry: bool = True, retry_delay_seconds: int = 5) -> None:
+        self._ensure_schema()
+        now = datetime.utcnow()
+        with SessionLocal() as db:
+            values = {
+                AetherTaskQueueRecord.status: self.READY if retry else self.FAILED,
+                AetherTaskQueueRecord.locked_by: None,
+                AetherTaskQueueRecord.lease_until: None,
+                AetherTaskQueueRecord.last_error: error,
+            }
             if retry:
-                row.status = self.READY
-                row.available_at = now + timedelta(seconds=retry_delay_seconds)
-            else:
-                row.status = self.FAILED
-            row.locked_by = None
-            row.lease_until = None
-            row.last_error = error
+                values[AetherTaskQueueRecord.available_at] = now + timedelta(seconds=retry_delay_seconds)
+            updated = db.query(AetherTaskQueueRecord).filter(
+                AetherTaskQueueRecord.id == queue_id,
+                AetherTaskQueueRecord.status == self.RUNNING,
+                AetherTaskQueueRecord.locked_by == worker_id,
+                AetherTaskQueueRecord.lease_until.isnot(None),
+                AetherTaskQueueRecord.lease_until >= now,
+            ).update(values, synchronize_session=False)
+            if updated != 1:
+                raise LeaseLostError("Task lease is no longer owned by this worker")
             db.commit()
 
     def reclaim_expired(self, case_id: str | None = None) -> int:
@@ -161,16 +188,25 @@ class DurableTaskQueue:
             )
             if case_id:
                 query = query.filter(AetherTaskQueueRecord.case_id == case_id)
-            rows = query.all()
-            for row in rows:
-                row.status = self.READY
-                row.available_at = now
-                row.locked_by = None
-                row.lease_until = None
-                row.last_error = row.last_error or "Lease expired; task returned to queue."
+            expired = query.with_for_update(skip_locked=True).all()
+            reclaimed = 0
+            for row in expired:
+                updated = db.query(AetherTaskQueueRecord).filter(
+                    AetherTaskQueueRecord.id == row.id,
+                    AetherTaskQueueRecord.status == self.RUNNING,
+                    AetherTaskQueueRecord.locked_by == row.locked_by,
+                    AetherTaskQueueRecord.lease_until == row.lease_until,
+                    AetherTaskQueueRecord.lease_until < now,
+                ).update({
+                    AetherTaskQueueRecord.status: self.READY,
+                    AetherTaskQueueRecord.available_at: now,
+                    AetherTaskQueueRecord.locked_by: None,
+                    AetherTaskQueueRecord.lease_until: None,
+                    AetherTaskQueueRecord.last_error: row.last_error or "Lease expired; task returned to queue.",
+                }, synchronize_session=False)
+                reclaimed += updated
             db.commit()
-            return len(rows)
-
+            return reclaimed
     def for_case(self, case_id: str) -> List[Dict[str, Any]]:
         self._ensure_schema()
         with SessionLocal() as db:
