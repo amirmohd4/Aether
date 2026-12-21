@@ -519,6 +519,14 @@ class AetherExecutionEngine:
                 if queue_id is not None:
                     self.queue.assert_lease(queue_id, worker_id)
 
+                # Keep speculative worker output out of the shared case until
+                # the queue lease and terminal checkpoint commit together.
+                task_snapshot = (
+                    task.status, task.result, list(task.evidence), task.error,
+                    task.completed_at, len(case.evidence), len(case.human_actions),
+                    len(case.exceptions), len(case.execution_events),
+                )
+
                 if result.get("status") == "query":
                     task.status = TaskStatus.HUMAN_REVIEW
                     task.result = result.get("result", {})
@@ -529,14 +537,14 @@ class AetherExecutionEngine:
                         "reason": "Government query requires evidence review or response.",
                         "created_at": now_iso(),
                     })
-                    self._emit(case, "government.query", definition.worker, {
-                        "task_id": definition.id,
-                        "request_id": result.get("request_id"),
-                    })
                     if queue_id is not None:
                         self.queue.complete_with_checkpoint(queue_id, worker_id, case.case_id, task)
                     else:
                         self._checkpoint_task(case, task)
+                    self._emit(case, "government.query", definition.worker, {
+                        "task_id": definition.id,
+                        "request_id": result.get("request_id"),
+                    })
                     return
 
                 if result.get("status") == "rejected":
@@ -590,20 +598,22 @@ class AetherExecutionEngine:
                             "reason": "Evidence verification detected an exception requiring authorised review.",
                             "created_at": now_iso(),
                         })
+                        if queue_id is not None:
+                            self.queue.complete_with_checkpoint(queue_id, worker_id, case.case_id, task)
+                        else:
+                            self._checkpoint_task(case, task)
                         self._emit(case, "exception.escalated", "aether.verification_engine", {
                             "task_id": definition.id,
                             "risk_level": verification.risk_level,
                             "findings": verification.as_dict()["findings"],
                         })
-                        if queue_id is not None:
-                            self.queue.complete_with_checkpoint(queue_id, worker_id, case.case_id, task)
-                        else:
-                            self._checkpoint_task(case, task)
                         return
 
                 task.status = TaskStatus.COMPLETED
                 task.completed_at = now_iso()
-                if queue_id is None:
+                if queue_id is not None:
+                    self.queue.complete_with_checkpoint(queue_id, worker_id, case.case_id, task)
+                else:
                     self._checkpoint_task(case, task)
                 self._emit(case, "task.completed", definition.worker, {
                     "task_id": definition.id,
@@ -615,10 +625,16 @@ class AetherExecutionEngine:
                     self._reconcile_property(case)
                 elif definition.id == "cross_record_reconciliation":
                     self._reconcile_restaurant(case)
-                if queue_id is not None:
-                    self.queue.complete_with_checkpoint(queue_id, worker_id, case.case_id, task)
                 return
             except LeaseLostError:
+                if "task_snapshot" in locals():
+                    (task.status, task.result, task.evidence, task.error,
+                     task.completed_at, evidence_len, human_len, exception_len,
+                     event_len) = task_snapshot
+                    del case.evidence[evidence_len:]
+                    del case.human_actions[human_len:]
+                    del case.exceptions[exception_len:]
+                    del case.execution_events[event_len:]
                 return
             except Exception as exc:
                 last_error = exc
