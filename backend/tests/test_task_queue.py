@@ -111,3 +111,13 @@ def test_live_lease_cannot_be_reclaimed():
     assert claim is not None
     assert queue.reclaim_expired("queue-live-case") == 0
     queue.assert_lease(claim.queue_id, claim.worker_id)
+
+
+def test_task_lease_renewal_extends_live_owner():
+    queue = DurableTaskQueue(lease_seconds=60, worker_id="renew-owner")
+    queue.enqueue("renew-case", "task-a", {})
+    claim = queue.claim("renew-case")
+    assert claim is not None
+    assert queue.renew(claim.queue_id, claim.worker_id, 180)
+    queue.assert_lease(claim.queue_id, claim.worker_id)
+
