@@ -9,7 +9,7 @@ from .audit import AuditTrail
 from .case_store import DatabaseCaseStore
 from .domain import Case, TaskDefinition, TaskState, TaskStatus, now_iso
 from .dependency_engine import DependencyEngine
-from .task_queue import DurableTaskQueue, TaskClaim
+from .task_queue import DurableTaskQueue, LeaseLostError, TaskClaim
 from .verification import VerificationEngine
 from .ontology import GovernmentOntologyBuilder, WorkGraphBuilder
 from .reliability import RetryPolicy
@@ -336,9 +336,9 @@ class AetherExecutionEngine:
                     for claim in claims:
                         task = case.tasks.get(claim.task_id)
                         if task is None or task.status != TaskStatus.READY:
-                            self.queue.fail(claim.queue_id, "Task no longer ready", retry=False)
+                            self.queue.fail(claim.queue_id, "Task no longer ready", worker_id=claim.worker_id, retry=False)
                             continue
-                        futures[pool.submit(self._execute_task, case, task, claim.queue_id)] = (task, claim)
+                        futures[pool.submit(self._execute_task, case, task, claim.queue_id, claim.worker_id)] = (task, claim)
 
                     for future in as_completed(futures):
                         task, claim = futures[future]
@@ -392,8 +392,10 @@ class AetherExecutionEngine:
                 raise RuntimeError("Case lease was lost during execution")
             return case
 
-    def _execute_task(self, case: Case, task: TaskState, queue_id: int | None = None) -> None:
+    def _execute_task(self, case: Case, task: TaskState, queue_id: int | None = None, worker_id: str | None = None) -> None:
         definition = task.definition
+        if queue_id is not None and not worker_id:
+            raise ValueError("A worker ID is required for leased queue execution")
         self._production_connector_guard(task)
         operation = definition.operation or self._operation_for(definition.id)
         worker = self.workers.get(definition.worker)
@@ -513,6 +515,9 @@ class AetherExecutionEngine:
                     },
                 ))
 
+                if queue_id is not None:
+                    self.queue.assert_lease(queue_id, worker_id)
+
                 if result.get("status") == "query":
                     task.status = TaskStatus.HUMAN_REVIEW
                     task.result = result.get("result", {})
@@ -529,7 +534,7 @@ class AetherExecutionEngine:
                     })
                     self._checkpoint_task(case, task)
                     if queue_id is not None:
-                        self.queue.complete(queue_id)
+                        self.queue.complete(queue_id, worker_id)
                     return
 
                 if result.get("status") == "rejected":
@@ -609,6 +614,8 @@ class AetherExecutionEngine:
                 if queue_id is not None:
                     self.queue.complete(queue_id)
                 return
+            except LeaseLostError:
+                return
             except Exception as exc:
                 last_error = exc
                 self._emit(case, "task.failed_attempt", definition.worker, {
@@ -626,7 +633,7 @@ class AetherExecutionEngine:
             "error": task.error,
         })
         if queue_id is not None:
-            self.queue.fail(queue_id, task.error, retry=False)
+            self.queue.fail(queue_id, task.error, worker_id=worker_id, retry=False)
         raise RuntimeError(task.error)
 
     def _recover_task_states(self, case: Case) -> None:
