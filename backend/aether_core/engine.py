@@ -612,7 +612,7 @@ class AetherExecutionEngine:
                 elif definition.id == "cross_record_reconciliation":
                     self._reconcile_restaurant(case)
                 if queue_id is not None:
-                    self.queue.complete(queue_id)
+                    self.queue.complete(queue_id, worker_id)
                 return
             except LeaseLostError:
                 return
