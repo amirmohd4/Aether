@@ -8,7 +8,6 @@ from threading import Lock
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from sqlalchemy import and_, or_
 from .case_store import DatabaseCaseStore
 from .persistence_models import AetherTaskQueueRecord
 from backend.database import SessionLocal
