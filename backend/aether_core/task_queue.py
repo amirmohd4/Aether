@@ -4,12 +4,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import os
 import socket
-from threading import Lock
+from threading import Event, Lock, Thread
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
 from .case_store import DatabaseCaseStore
-from .persistence_models import AetherTaskQueueRecord
+from .persistence_models import AetherTaskCheckpointRecord, AetherTaskQueueRecord
 from backend.database import SessionLocal
 
 
@@ -118,6 +118,80 @@ class DurableTaskQueue:
                 payload=row.payload or {},
             )
 
+    def renew(self, queue_id: int, worker_id: str, lease_seconds: int | None = None) -> bool:
+        """Extend a live lease only while the caller still owns it."""
+        self._ensure_schema()
+        now = datetime.utcnow()
+        duration = lease_seconds or self.lease_seconds
+        with SessionLocal() as db:
+            updated = db.query(AetherTaskQueueRecord).filter(
+                AetherTaskQueueRecord.id == queue_id,
+                AetherTaskQueueRecord.status == self.RUNNING,
+                AetherTaskQueueRecord.locked_by == worker_id,
+                AetherTaskQueueRecord.lease_until.isnot(None),
+                AetherTaskQueueRecord.lease_until >= now,
+            ).update({AetherTaskQueueRecord.lease_until: now + timedelta(seconds=duration)}, synchronize_session=False)
+            db.commit()
+            return updated == 1
+
+    def run_with_heartbeat(self, queue_id: int, worker_id: str, operation):
+        """Keep a task lease alive during long-running worker execution."""
+        stopped, lost = Event(), Event()
+        interval = max(1.0, self.lease_seconds / 3.0)
+        def heartbeat():
+            while not stopped.wait(interval):
+                try:
+                    if not self.renew(queue_id, worker_id):
+                        lost.set()
+                        return
+                except Exception:
+                    lost.set()
+                    return
+        thread = Thread(target=heartbeat, name="aether-task-lease-heartbeat", daemon=True)
+        thread.start()
+        try:
+            result = operation()
+            if lost.is_set():
+                raise LeaseLostError("Task lease was lost during worker execution")
+            self.assert_lease(queue_id, worker_id)
+            return result
+        finally:
+            stopped.set()
+            thread.join(timeout=interval + 1.0)
+
+    def complete_with_checkpoint(self, queue_id: int, worker_id: str, case_id: str, task) -> None:
+        """Persist the terminal checkpoint and queue completion atomically."""
+        self._ensure_schema()
+        now = datetime.utcnow()
+        with SessionLocal() as db:
+            updated = db.query(AetherTaskQueueRecord).filter(
+                AetherTaskQueueRecord.id == queue_id,
+                AetherTaskQueueRecord.status == self.RUNNING,
+                AetherTaskQueueRecord.locked_by == worker_id,
+                AetherTaskQueueRecord.lease_until.isnot(None),
+                AetherTaskQueueRecord.lease_until >= now,
+            ).update({
+                AetherTaskQueueRecord.status: self.COMPLETED,
+                AetherTaskQueueRecord.locked_by: None,
+                AetherTaskQueueRecord.lease_until: None,
+                AetherTaskQueueRecord.last_error: None,
+            }, synchronize_session=False)
+            if updated != 1:
+                raise LeaseLostError("Task lease is no longer owned by this worker")
+            checkpoint = db.query(AetherTaskCheckpointRecord).filter_by(case_id=case_id, task_id=task.definition.id).one_or_none()
+            if checkpoint is None:
+                checkpoint = AetherTaskCheckpointRecord(case_id=case_id, task_id=task.definition.id)
+                db.add(checkpoint)
+            checkpoint.status = task.status.value
+            checkpoint.result = task.result
+            checkpoint.evidence = task.evidence or []
+            checkpoint.error = task.error
+            checkpoint.started_at = self._store._to_optional_datetime(task.started_at)
+            checkpoint.completed_at = self._store._to_optional_datetime(task.completed_at)
+            checkpoint.attempts = task.attempts
+            checkpoint.idempotency_key = task.idempotency_key
+            checkpoint.updated_at = now
+            db.commit()
     def assert_lease(self, queue_id: int, worker_id: str) -> None:
         """Fail closed unless this worker still owns an unexpired RUNNING lease."""
         self._ensure_schema()
