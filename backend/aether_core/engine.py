@@ -595,7 +595,7 @@ class AetherExecutionEngine:
                         })
                         self._checkpoint_task(case, task)
                         if queue_id is not None:
-                            self.queue.complete(queue_id)
+                            self.queue.complete(queue_id, worker_id)
                         return
 
                 task.status = TaskStatus.COMPLETED
