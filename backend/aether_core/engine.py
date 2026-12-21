@@ -402,7 +402,9 @@ class AetherExecutionEngine:
         task.idempotency_key = task.idempotency_key or f"{case.case_id}:{definition.id}"
 
         last_error: Exception | None = None
+        task_snapshot = None
         for _ in range(self.retry_policy.max_attempts):
+            task_snapshot = None
             task.status = TaskStatus.RUNNING
             task.started_at = task.started_at or now_iso()
             task.attempts += 1
@@ -627,7 +629,7 @@ class AetherExecutionEngine:
                     self._reconcile_restaurant(case)
                 return
             except LeaseLostError:
-                if "task_snapshot" in locals():
+                if task_snapshot is not None:
                     (task.status, task.result, task.evidence, task.error,
                      task.completed_at, evidence_len, human_len, exception_len,
                      event_len) = task_snapshot
