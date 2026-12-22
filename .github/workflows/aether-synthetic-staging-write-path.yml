@@ -91,7 +91,7 @@ jobs:
               # Mask before exporting; token is short-lived and never printed.
               print("::add-mask::" + token)
               with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-                  env_file.write(output_name + "=" + token + "\\n")
+                  env_file.write(output_name + "=" + token + "\n")
 
           sign_in("Citizen", "CITIZEN_EMAIL", "CITIZEN_PASSWORD", "AETHER_STAGING_CITIZEN_TOKEN")
           sign_in("Officer", "OFFICER_EMAIL", "OFFICER_PASSWORD", "AETHER_STAGING_OFFICER_TOKEN")
