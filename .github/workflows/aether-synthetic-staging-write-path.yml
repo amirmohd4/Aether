@@ -19,20 +19,84 @@ jobs:
   synthetic-write-path:
     if: ${{ inputs.confirmation == 'RUN_SYNTHETIC_STAGING_WRITE_PATH' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     env:
       AETHER_API_URL: ${{ vars.AETHER_STAGING_API_URL || 'https://aether-staging.onrender.com' }}
       AETHER_STAGING_TENANT_ID: ${{ secrets.AETHER_STAGING_TENANT_ID }}
-      AETHER_STAGING_CITIZEN_TOKEN: ${{ secrets.AETHER_STAGING_CITIZEN_TOKEN }}
-      AETHER_STAGING_OFFICER_TOKEN: ${{ secrets.AETHER_STAGING_OFFICER_TOKEN }}
+      SUPABASE_URL: https://lekudqjewxxunqjuqayi.supabase.co
+      SUPABASE_ANON_KEY: ${{ vars.AETHER_STAGING_SUPABASE_ANON_KEY }}
+      CITIZEN_EMAIL: ${{ secrets.AETHER_STAGING_CITIZEN_EMAIL }}
+      CITIZEN_PASSWORD: ${{ secrets.AETHER_STAGING_CITIZEN_PASSWORD }}
+      OFFICER_EMAIL: ${{ secrets.AETHER_STAGING_OFFICER_EMAIL }}
+      OFFICER_PASSWORD: ${{ secrets.AETHER_STAGING_OFFICER_PASSWORD }}
     steps:
-      - name: Check out candidate
+      - name: Check out staging candidate
         uses: actions/checkout@v4
+        with:
+          ref: aether-mvp-build
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      - name: Authenticate synthetic citizen and officer
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          required = (
+              "SUPABASE_URL",
+              "SUPABASE_ANON_KEY",
+              "CITIZEN_EMAIL",
+              "CITIZEN_PASSWORD",
+              "OFFICER_EMAIL",
+              "OFFICER_PASSWORD",
+              "AETHER_STAGING_TENANT_ID",
+          )
+          missing = [name for name in required if not os.environ.get(name, "").strip()]
+          if missing:
+              raise SystemExit("Missing required GitHub Actions secrets/configuration: " + ", ".join(missing))
+
+          base = os.environ["SUPABASE_URL"].rstrip("/")
+          anon_key = os.environ["SUPABASE_ANON_KEY"]
+
+          def sign_in(label, email_name, password_name, output_name):
+              payload = json.dumps({
+                  "email": os.environ[email_name],
+                  "password": os.environ[password_name],
+              }).encode()
+              request = urllib.request.Request(
+                  base + "/auth/v1/token?grant_type=password",
+                  data=payload,
+                  headers={
+                      "apikey": anon_key,
+                      "Content-Type": "application/json",
+                  },
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      data = json.loads(response.read())
+              except urllib.error.HTTPError as exc:
+                  # Do not print response bodies: auth providers can include sensitive details.
+                  raise SystemExit(f"{label} Supabase sign-in failed (HTTP {exc.code}); verify the corresponding GitHub Secrets.") from None
+              token = data.get("access_token")
+              if not token:
+                  raise SystemExit(f"{label} Supabase sign-in response did not contain an access token.")
+              # Mask before exporting; token is short-lived and never printed.
+              print("::add-mask::" + token)
+              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+                  env_file.write(output_name + "=" + token + "\n")
+
+          sign_in("Citizen", "CITIZEN_EMAIL", "CITIZEN_PASSWORD", "AETHER_STAGING_CITIZEN_TOKEN")
+          sign_in("Officer", "OFFICER_EMAIL", "OFFICER_PASSWORD", "AETHER_STAGING_OFFICER_TOKEN")
+          print("Both staging test identities authenticated successfully; access tokens are masked.")
+          PY
 
       - name: Run authenticated synthetic write-path acceptance
         run: |
