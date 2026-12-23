@@ -88,6 +88,8 @@ class StagingAcceptance:
 
         if citizen.get("auth_mode") != "supabase" or officer.get("auth_mode") != "supabase":
             raise RuntimeError("Both test identities must authenticate through Supabase bearer tokens")
+        if citizen.get("role", "").lower() != "citizen":
+            raise RuntimeError("Citizen test identity must have the citizen role")
         if citizen.get("tenant_id") != self.tenant_id or officer.get("tenant_id") != self.tenant_id:
             raise RuntimeError("Citizen and officer must have active memberships in the configured staging tenant")
         if officer.get("role", "").lower() not in {"officer", "department_admin", "admin"}:
