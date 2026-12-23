@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from main import app
+from synthetic_fixtures import successful_synthetic_results
 
 client = TestClient(app)
 
@@ -32,6 +33,7 @@ def test_start_case_exposes_service_identity_and_execution_state():
             "customer_type": "developer",
             "jurisdiction": {"country": "India", "state": "Jammu and Kashmir", "district": "Jammu"},
             "inputs": {
+                "synthetic_results": successful_synthetic_results(),
                 "documents": [
                     "identity_document", "lease_or_ownership", "business_registration",
                     "food_business_details", "site_plan", "building_plan", "floor_plan",
