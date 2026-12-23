@@ -26,6 +26,7 @@ def test_v2_api_can_start_case_and_return_human_boundary():
                 "owner_name": "Demo Owner",
                 "parcel_id": "P-001",
                 "area": 2.0,
+                "synthetic_results": successful_synthetic_results(),
                 "documents": [
                     "identity_document", "lease_or_ownership", "business_registration",
                     "food_business_details", "site_plan", "building_plan", "floor_plan",
