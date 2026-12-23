@@ -33,6 +33,13 @@ def test_property_conflict_creates_exception_and_human_review():
             "area": 2.0,
             "registration_area": 2.08,
             "simulate_conflict": True,
+            "synthetic_results": {
+                **successful_synthetic_results(),
+                "registration_record": {
+                    **successful_synthetic_results()["registration_record"],
+                    "area": 2.08,
+                },
+            },
         },
     )
     case = engine.execute_until_pause(case.case_id)
