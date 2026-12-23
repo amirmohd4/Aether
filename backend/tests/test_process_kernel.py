@@ -1,6 +1,7 @@
 from aether_core.engine import AetherExecutionEngine
 from aether_core.domain import TaskStatus
 from aether_core.government_process_kernel import infer_process_profile
+from synthetic_fixtures import successful_synthetic_results
 
 
 def test_process_kernel_assigns_deep_employee_work():
@@ -41,7 +42,7 @@ def test_deep_employee_work_executes_before_statutory_boundary():
             "business_registration",
             "site_plan",
             "building_plan",
-        ]},
+        ], "synthetic_results": successful_synthetic_results()},
     )
     case = engine.execute_until_pause(case.case_id)
 
