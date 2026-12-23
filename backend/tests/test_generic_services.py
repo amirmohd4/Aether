@@ -1,5 +1,6 @@
 from aether_core.engine import AetherExecutionEngine
 from aether_core.domain import TaskStatus
+from synthetic_fixtures import successful_synthetic_results
 
 
 def test_non_specialized_service_uses_generic_process_instead_of_project_process():
@@ -8,7 +9,7 @@ def test_non_specialized_service_uses_generic_process_instead_of_project_process
         objective="I want a driving license",
         customer_type="citizen",
         jurisdiction={"country": "India", "state": "Jammu and Kashmir"},
-        inputs={},
+        inputs={"synthetic_results": successful_synthetic_results()},
     )
     assert case.service_id == "driving_license"
     task_ids = set(case.tasks)
