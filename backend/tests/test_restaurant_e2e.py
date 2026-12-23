@@ -1,5 +1,6 @@
 from aether_core.engine import AetherExecutionEngine
 from aether_core.domain import TaskStatus
+from synthetic_fixtures import successful_synthetic_results
 
 
 def test_restaurant_full_vertical_slice_resumes_after_inspection_and_approval():
@@ -13,6 +14,7 @@ def test_restaurant_full_vertical_slice_resumes_after_inspection_and_approval():
             "parcel_id": "P-001",
             "area": 2.0,
             "documents": ["identity_document", "lease_or_ownership", "floor_plan"],
+            "synthetic_results": successful_synthetic_results(),
         },
     )
 

@@ -1,6 +1,7 @@
 from aether_core.engine import AetherExecutionEngine
 from aether_core.domain import TaskStatus
 from aether_core.government_process_kernel import infer_process_profile
+from synthetic_fixtures import successful_synthetic_results
 
 
 def test_process_kernel_assigns_deep_employee_work():
@@ -41,7 +42,7 @@ def test_deep_employee_work_executes_before_statutory_boundary():
             "business_registration",
             "site_plan",
             "building_plan",
-        ]},
+        ], "synthetic_results": successful_synthetic_results()},
     )
     case = engine.execute_until_pause(case.case_id)
 
@@ -586,3 +587,64 @@ def test_escalation_engine_surfaces_safety_and_human_boundaries():
     assert result["level"] in {"high", "critical"}
     assert result["supervisor_attention"] is True
     assert result["statutory_decision_automation"] is False
+
+
+def test_administrative_worker_rejects_unknown_operation_instead_of_faking_completion():
+    from aether_core.administrative_worker import AdministrativeWorker
+    from aether_core.workers import WorkerContext
+
+    worker = AdministrativeWorker()
+    result = worker.execute(WorkerContext(
+        case_id="CASE-UNKNOWN-OP",
+        department="Aether",
+        operation="unregistered_operation",
+        payload={},
+    ))
+
+    assert result["status"] == "rejected"
+    assert "Unsupported AdministrativeWorker operation" in result["result"]["reason"]
+
+
+def test_administrative_worker_prepares_known_recipe_atom_explicitly():
+    from aether_core.administrative_worker import AdministrativeWorker
+    from aether_core.workers import WorkerContext
+
+    worker = AdministrativeWorker()
+    result = worker.execute(WorkerContext(
+        case_id="CASE-KNOWN-ATOM",
+        department="Aether",
+        operation="prepare_certificate",
+        payload={},
+    ))
+
+    assert result["status"] == "completed"
+    assert result["result"]["operation"] == "prepare_certificate"
+    assert result["result"]["work_atom"] == "prepare_certificate"
+    assert result["result"]["authority_boundary"] is True
+
+
+def test_every_mapped_employee_recipe_operation_has_an_explicit_handler_or_recipe_definition():
+    from aether_core.administrative_worker import AdministrativeWorker
+    from aether_core.process_work_recipes import ATOM_TASK_MAPPING
+    from aether_core.workers import WorkerContext
+
+    worker = AdministrativeWorker()
+    unsupported = []
+    for operation in ATOM_TASK_MAPPING:
+        if operation == "register_case":
+            continue
+        result = worker.execute(WorkerContext(
+            case_id=f"CASE-ATOM-{operation}",
+            department="Aether",
+            operation=operation,
+            payload={
+                "work_atom": operation,
+                "service_id": "synthetic_test_service",
+                "jurisdiction": {"country": "India", "state": "Jammu and Kashmir"},
+                "task_results": {},
+            },
+        ))
+        if result.get("status") == "rejected":
+            unsupported.append(operation)
+
+    assert unsupported == []

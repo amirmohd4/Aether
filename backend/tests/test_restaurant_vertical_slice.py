@@ -1,5 +1,6 @@
 from aether_core.engine import AetherExecutionEngine
 from aether_core.domain import TaskStatus
+from synthetic_fixtures import successful_synthetic_results
 
 
 def test_restaurant_vertical_slice_reaches_human_boundary_then_completes():
@@ -8,7 +9,7 @@ def test_restaurant_vertical_slice_reaches_human_boundary_then_completes():
         "I want to open a restaurant",
         "business",
         {"country": "India", "state": "Jammu and Kashmir", "district": "Jammu"},
-        {"documents": ["identity_document", "lease_or_ownership", "floor_plan"]},
+        {"documents": ["identity_document", "lease_or_ownership", "floor_plan"], "synthetic_results": successful_synthetic_results()},
     )
 
     paused = engine.execute_until_pause(case.case_id)

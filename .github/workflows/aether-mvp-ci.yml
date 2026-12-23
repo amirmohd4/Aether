@@ -11,6 +11,7 @@ on:
     branches:
       - aether-mvp-build
       - main
+      - integration-check/public-preview-into-hardened
 
 jobs:
   backend:
@@ -31,6 +32,21 @@ jobs:
           AETHER_AUTH_MODE: none
           PYTHONPATH: .:..
         run: pytest -q
+      - name: Verify release smoke fails closed without authentication
+        run: |
+          set +e
+          env -u AETHER_API_TOKEN -u AETHER_API_KEY python ../scripts/release_smoke_test.py
+          status=$?
+          set -e
+          test "$status" -eq 2
+      - name: Verify deployed synthetic write-path runner is valid and fails closed without credentials
+        run: |
+          python -m py_compile ../scripts/staging_write_path_smoke.py
+          set +e
+          env -u AETHER_STAGING_TENANT_ID -u AETHER_STAGING_CITIZEN_TOKEN -u AETHER_STAGING_OFFICER_TOKEN python ../scripts/staging_write_path_smoke.py
+          status=$?
+          set -e
+          test "$status" -eq 1
 
   frontend:
     runs-on: ubuntu-latest
@@ -46,3 +62,48 @@ jobs:
         run: npm run lint
       - name: Build frontend
         run: npm run build
+
+  browser-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AETHER_ENV: development
+      AETHER_AUTH_MODE: none
+      AETHER_SYNTHETIC_ONLY_DOCUMENTS: "true"
+      AETHER_CORS_ORIGINS: http://127.0.0.1:4173
+      DATABASE_URL: sqlite:///./aether_browser_ci.db
+      PYTHONPATH: .:..
+      VITE_API_URL: http://127.0.0.1:8081
+      VITE_SUPABASE_URL: http://127.0.0.1:54321
+      VITE_SUPABASE_ANON_KEY: browser-test-anon-key
+      VITE_REQUIRE_AUTH: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install application and browser-test dependencies
+        run: |
+          npm ci
+          pip install -r backend/requirements.txt playwright
+          python -m playwright install --with-deps chromium
+      - name: Start synthetic backend
+        run: |
+          cd backend
+          nohup python -m uvicorn main:app --host 127.0.0.1 --port 8081 > /tmp/aether-backend.log 2>&1 &
+      - name: Start frontend
+        run: |
+          nohup npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/aether-frontend.log 2>&1 &
+      - name: Exercise applicant browser workflow
+        run: python scripts/browser_acceptance.py
+      - name: Print service logs on failure
+        if: failure()
+        run: |
+          echo "===== BACKEND ====="
+          cat /tmp/aether-backend.log || true
+          echo "===== FRONTEND ====="
+          cat /tmp/aether-frontend.log || true

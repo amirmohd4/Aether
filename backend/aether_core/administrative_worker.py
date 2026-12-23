@@ -78,8 +78,11 @@ class AdministrativeWorker:
             "inspection_quality_guard": self._inspection_quality_guard,
             "duplicate_case_screen": self._duplicate_case_screen,
             "resubmission_diff": self._resubmission_diff,
+            "resubmission_diff_packet": self._resubmission_diff,
             "intermediate_handoffs": self._intermediate_handoffs,
+            "intermediate_handoff_tracking": self._intermediate_handoffs,
             "verification_chain": self._verification_chain,
+            "verification_chain_tracking": self._verification_chain,
             "service_center_packet": self._service_center_packet,
             "claim_query_tracking": self._claim_query_tracking,
             "nodal_route": self._nodal_route,
@@ -89,6 +92,7 @@ class AdministrativeWorker:
             "interdepartment_handoff": self._interdepartment_handoff,
             "inspection_packet": self._inspection_packet,
             "joint_inspection": self._joint_inspection,
+            "joint_inspection_plan": self._joint_inspection,
             "shared_compliance_profile": self._shared_compliance_profile,
             "renewal_bundle": self._renewal_bundle,
             "fee_reconciliation": self._fee_reconciliation,
@@ -98,17 +102,25 @@ class AdministrativeWorker:
             "work_atom": self._work_atom,
         }
         handler = handlers.get(operation)
-        if handler is None:
-            return {
-                "request_id": f"ADMIN-{context.case_id}-{operation}",
-                "status": "completed",
-                "result": {
-                    "operation": operation,
-                    "completed": True,
-                    "source": "Aether Administrative Worker",
-                },
-            }
-        return handler(context)
+        if handler is not None:
+            return handler(context)
+
+        # Recipe atoms without a dedicated domain handler still receive an
+        # explicit, metadata-backed preparation result. Unknown operations must
+        # never be reported as completed merely because no handler was wired.
+        if operation in work_atom_metadata():
+            context.payload["work_atom"] = operation
+            return self._work_atom(context)
+
+        return {
+            "request_id": f"ADMIN-{context.case_id}-{operation}",
+            "status": "rejected",
+            "result": {
+                "operation": operation,
+                "reason": f"Unsupported AdministrativeWorker operation: {operation}",
+                "source": "Aether Administrative Worker",
+            },
+        }
 
     @staticmethod
     def _result(context, operation: str, result: Dict[str, Any]) -> Dict[str, Any]:
@@ -554,7 +566,8 @@ class AdministrativeWorker:
                 "status": "prepared",
                 "reason": "Requires authoritative effective-dated rule evaluation before external execution",
             }
-        return AdministrativeWorker._result(context, "work_atom", {
+        result_operation = context.operation if context.operation != "work_atom" else "work_atom"
+        return AdministrativeWorker._result(context, result_operation, {
             "work_atom": atom,
             "label": metadata.get("label"),
             "automation_mode": automation,

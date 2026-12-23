@@ -1,5 +1,6 @@
 from aether_core.engine import AetherExecutionEngine
 from aether_core.domain import TaskStatus
+from synthetic_fixtures import successful_synthetic_results
 
 
 def test_non_specialized_service_uses_generic_process_instead_of_project_process():
@@ -8,7 +9,7 @@ def test_non_specialized_service_uses_generic_process_instead_of_project_process
         objective="I want a driving license",
         customer_type="citizen",
         jurisdiction={"country": "India", "state": "Jammu and Kashmir"},
-        inputs={},
+        inputs={"synthetic_results": successful_synthetic_results()},
     )
     assert case.service_id == "driving_license"
     task_ids = set(case.tasks)
@@ -28,7 +29,7 @@ def test_human_approval_resumes_generic_service_to_outcome():
         objective="I want to register a company",
         customer_type="business",
         jurisdiction={"country": "India", "state": "Jammu and Kashmir"},
-        inputs={},
+        inputs={"synthetic_results": successful_synthetic_results()},
     )
     case = engine.execute_until_pause(case.case_id)
     assert case.status == "waiting_for_human"
@@ -43,7 +44,7 @@ def test_human_decision_audit_records_actor_identity():
         objective="I want to register a company",
         customer_type="business",
         jurisdiction={"country": "India", "state": "Jammu and Kashmir"},
-        inputs={},
+        inputs={"synthetic_results": successful_synthetic_results()},
         owner_user_id="user-audit",
         tenant_id="tenant-audit",
     )

@@ -17,7 +17,7 @@ from backend.aether_core.worker_runtime import AetherWorkerRuntime
 
 
 def run_background_worker() -> None:
-    """Run durable case/notification work beside the web process."""
+    """Run durable case, administrative-action, and notification work beside the web process."""
     runtime = AetherWorkerRuntime()
     interval = max(1, int(os.getenv("AETHER_WORKER_INTERVAL_SECONDS", "5")))
     startup_delay = max(0, int(os.getenv("AETHER_WORKER_STARTUP_DELAY_SECONDS", "8")))
@@ -33,6 +33,8 @@ def run_background_worker() -> None:
             print(
                 "[Aether Worker] tick "
                 f"processed={result.get('count', 0)} "
+                f"failed={result.get('failed', 0)} "
+                f"admin_actions={result.get('admin_actions', {})} "
                 f"notifications={result.get('notifications', {})}",
                 flush=True,
             )

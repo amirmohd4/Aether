@@ -9,12 +9,13 @@ from .audit import AuditTrail
 from .case_store import DatabaseCaseStore
 from .domain import Case, TaskDefinition, TaskState, TaskStatus, now_iso
 from .dependency_engine import DependencyEngine
-from .task_queue import DurableTaskQueue, TaskClaim
+from .task_queue import DurableTaskQueue, LeaseLostError, TaskClaim
 from .verification import VerificationEngine
 from .ontology import GovernmentOntologyBuilder, WorkGraphBuilder
 from .reliability import RetryPolicy
 from .synthetic_government import SyntheticGovernmentSystem
 from .templates import TEMPLATES, generic_tasks, infer_template
+from .requirements_engine import RequirementEngine
 from .service_registry import ServiceRegistry
 from .government_process_kernel import build_administrative_tasks, infer_process_profile
 from .process_work_recipes import work_recipe
@@ -61,11 +62,30 @@ class AetherExecutionEngine:
         enriched_inputs = {**(inputs or {}), "customer_type": customer_type}
 
         if template in TEMPLATES:
-            requirements_fn, tasks_fn = TEMPLATES[template]
-            requirements = requirements_fn()
+            _, tasks_fn = TEMPLATES[template]
+            # Resolve requirements through the same jurisdiction-aware engine
+            # used by preflight. Never attach a source-backed rule pack to a
+            # case merely because its service selected a specialised task graph.
+            requirements = [
+                item.__dict__
+                for item in RequirementEngine(registry=self.services).discover(
+                    objective,
+                    customer_type,
+                    jurisdiction,
+                    enriched_inputs,
+                )
+            ] if service else []
             task_definitions = tasks_fn()
         elif service:
-            requirements = []
+            requirements = [
+                item.__dict__
+                for item in RequirementEngine(registry=self.services).discover(
+                    objective,
+                    customer_type,
+                    jurisdiction,
+                    enriched_inputs,
+                )
+            ]
             task_definitions = generic_tasks(service)
         else:
             requirements = []
@@ -316,9 +336,9 @@ class AetherExecutionEngine:
                     for claim in claims:
                         task = case.tasks.get(claim.task_id)
                         if task is None or task.status != TaskStatus.READY:
-                            self.queue.fail(claim.queue_id, "Task no longer ready", retry=False)
+                            self.queue.fail(claim.queue_id, "Task no longer ready", worker_id=claim.worker_id, retry=False)
                             continue
-                        futures[pool.submit(self._execute_task, case, task, claim.queue_id)] = (task, claim)
+                        futures[pool.submit(self._execute_task, case, task, claim.queue_id, claim.worker_id)] = (task, claim)
 
                     for future in as_completed(futures):
                         task, claim = futures[future]
@@ -372,15 +392,19 @@ class AetherExecutionEngine:
                 raise RuntimeError("Case lease was lost during execution")
             return case
 
-    def _execute_task(self, case: Case, task: TaskState, queue_id: int | None = None) -> None:
+    def _execute_task(self, case: Case, task: TaskState, queue_id: int | None = None, worker_id: str | None = None) -> None:
         definition = task.definition
+        if queue_id is not None and not worker_id:
+            raise ValueError("A worker ID is required for leased queue execution")
         self._production_connector_guard(task)
         operation = definition.operation or self._operation_for(definition.id)
         worker = self.workers.get(definition.worker)
         task.idempotency_key = task.idempotency_key or f"{case.case_id}:{definition.id}"
 
         last_error: Exception | None = None
+        task_snapshot = None
         for _ in range(self.retry_policy.max_attempts):
+            task_snapshot = None
             task.status = TaskStatus.RUNNING
             task.started_at = task.started_at or now_iso()
             task.attempts += 1
@@ -391,7 +415,7 @@ class AetherExecutionEngine:
                 "idempotency_key": task.idempotency_key,
             })
             try:
-                result = worker.execute(WorkerContext(
+                execute_worker = lambda: worker.execute(WorkerContext(
                     case_id=case.case_id,
                     department=definition.department,
                     operation=operation,
@@ -492,6 +516,18 @@ class AetherExecutionEngine:
                         "idempotency_key": task.idempotency_key,
                     },
                 ))
+                result = self.queue.run_with_heartbeat(queue_id, worker_id, execute_worker) if queue_id is not None else execute_worker()
+
+                if queue_id is not None:
+                    self.queue.assert_lease(queue_id, worker_id)
+
+                # Keep speculative worker output out of the shared case until
+                # the queue lease and terminal checkpoint commit together.
+                task_snapshot = (
+                    task.status, task.result, list(task.evidence), task.error,
+                    task.completed_at, len(case.evidence), len(case.human_actions),
+                    len(case.exceptions), len(case.execution_events),
+                )
 
                 if result.get("status") == "query":
                     task.status = TaskStatus.HUMAN_REVIEW
@@ -503,13 +539,14 @@ class AetherExecutionEngine:
                         "reason": "Government query requires evidence review or response.",
                         "created_at": now_iso(),
                     })
+                    if queue_id is not None:
+                        self.queue.complete_with_checkpoint(queue_id, worker_id, case.case_id, task)
+                    else:
+                        self._checkpoint_task(case, task)
                     self._emit(case, "government.query", definition.worker, {
                         "task_id": definition.id,
                         "request_id": result.get("request_id"),
                     })
-                    self._checkpoint_task(case, task)
-                    if queue_id is not None:
-                        self.queue.complete(queue_id)
                     return
 
                 if result.get("status") == "rejected":
@@ -563,19 +600,23 @@ class AetherExecutionEngine:
                             "reason": "Evidence verification detected an exception requiring authorised review.",
                             "created_at": now_iso(),
                         })
+                        if queue_id is not None:
+                            self.queue.complete_with_checkpoint(queue_id, worker_id, case.case_id, task)
+                        else:
+                            self._checkpoint_task(case, task)
                         self._emit(case, "exception.escalated", "aether.verification_engine", {
                             "task_id": definition.id,
                             "risk_level": verification.risk_level,
                             "findings": verification.as_dict()["findings"],
                         })
-                        self._checkpoint_task(case, task)
-                        if queue_id is not None:
-                            self.queue.complete(queue_id)
                         return
 
                 task.status = TaskStatus.COMPLETED
                 task.completed_at = now_iso()
-                self._checkpoint_task(case, task)
+                if queue_id is not None:
+                    self.queue.complete_with_checkpoint(queue_id, worker_id, case.case_id, task)
+                else:
+                    self._checkpoint_task(case, task)
                 self._emit(case, "task.completed", definition.worker, {
                     "task_id": definition.id,
                     "attempts": task.attempts,
@@ -586,8 +627,16 @@ class AetherExecutionEngine:
                     self._reconcile_property(case)
                 elif definition.id == "cross_record_reconciliation":
                     self._reconcile_restaurant(case)
-                if queue_id is not None:
-                    self.queue.complete(queue_id)
+                return
+            except LeaseLostError:
+                if task_snapshot is not None:
+                    (task.status, task.result, task.evidence, task.error,
+                     task.completed_at, evidence_len, human_len, exception_len,
+                     event_len) = task_snapshot
+                    del case.evidence[evidence_len:]
+                    del case.human_actions[human_len:]
+                    del case.exceptions[exception_len:]
+                    del case.execution_events[event_len:]
                 return
             except Exception as exc:
                 last_error = exc
@@ -606,7 +655,7 @@ class AetherExecutionEngine:
             "error": task.error,
         })
         if queue_id is not None:
-            self.queue.fail(queue_id, task.error, retry=False)
+            self.queue.fail(queue_id, task.error, worker_id=worker_id, retry=False)
         raise RuntimeError(task.error)
 
     def _recover_task_states(self, case: Case) -> None:
@@ -841,6 +890,7 @@ class AetherExecutionEngine:
                 previous_hash=audit_entry.get("previous_hash"),
                 event_hash=audit_entry.get("event_hash"),
                 sequence=entry["sequence"],
+                timestamp=audit_entry.get("timestamp"),
             )
             return entry
 
