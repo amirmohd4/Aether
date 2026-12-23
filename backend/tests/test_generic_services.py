@@ -29,7 +29,7 @@ def test_human_approval_resumes_generic_service_to_outcome():
         objective="I want to register a company",
         customer_type="business",
         jurisdiction={"country": "India", "state": "Jammu and Kashmir"},
-        inputs={},
+        inputs={"synthetic_results": successful_synthetic_results()},
     )
     case = engine.execute_until_pause(case.case_id)
     assert case.status == "waiting_for_human"
@@ -44,7 +44,7 @@ def test_human_decision_audit_records_actor_identity():
         objective="I want to register a company",
         customer_type="business",
         jurisdiction={"country": "India", "state": "Jammu and Kashmir"},
-        inputs={},
+        inputs={"synthetic_results": successful_synthetic_results()},
         owner_user_id="user-audit",
         tenant_id="tenant-audit",
     )
