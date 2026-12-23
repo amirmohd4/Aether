@@ -6,6 +6,7 @@ not contact a government service or represent an official decision.
 from fastapi.testclient import TestClient
 
 from main import app
+from synthetic_fixtures import successful_synthetic_results
 
 
 client = TestClient(app)
@@ -43,6 +44,7 @@ def test_api_workflow_runs_from_objective_to_authorized_decision_and_audit(monke
             "jurisdiction": jurisdiction,
             "inputs": {
                 "owner_name": "Synthetic Test Owner",
+                "synthetic_results": successful_synthetic_results(),
                 "parcel_id": "SYNTHETIC-PARCEL-001",
                 "area": 2.0,
                 "documents": required_documents,
