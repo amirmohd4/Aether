@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: aether-synthetic-staging-write-path
@@ -79,7 +80,7 @@ jobs:
                   raise SystemExit("Provisioner did not return both authenticated test sessions")
               print("::add-mask::" + token)
               with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-                  env_file.write(env_name + "=" + token + "\\n")
+                  env_file.write(env_name + "=" + token + "\n")
           print("Both synthetic identities provisioned and authenticated; short-lived tokens are masked.")
           PY
 
