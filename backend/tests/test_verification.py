@@ -48,3 +48,29 @@ def test_audit_chain_links_events():
 
     other_case = audit.record("case.created", "aether", "CASE-B", {})
     assert other_case["previous_hash"] is None
+
+
+def test_verification_accepts_uploaded_document_records():
+    result = VerificationEngine().verify_result(
+        "document_intake",
+        {"validated": True},
+        ["identity_document", "site_plan"],
+        [
+            {"type": "identity_document", "document_id": "DOC-1"},
+            {"type": "site_plan", "document_id": "DOC-2"},
+        ],
+    )
+    assert result.status == "verified"
+    assert result.risk_level == "low"
+    assert result.findings == []
+
+
+def test_verification_normalizes_document_type_aliases():
+    result = VerificationEngine().verify_result(
+        "document_intake",
+        {"validated": True},
+        [{"document_type": "identity_document"}],
+        [{"document_type": "identity_document"}],
+    )
+    assert result.status == "verified"
+    assert result.findings == []
