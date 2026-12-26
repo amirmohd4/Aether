@@ -43,8 +43,22 @@ class VerificationEngine:
         submitted_documents: List[str] | None = None,
     ) -> VerificationResult:
         findings: List[VerificationFinding] = []
-        submitted = set(submitted_documents or [])
-        required = set(required_documents or [])
+        def document_types(items: List[Any] | None) -> set[str]:
+            normalized: set[str] = set()
+            for item in items or []:
+                if isinstance(item, str):
+                    value = item.strip()
+                elif isinstance(item, dict):
+                    value = item.get("type") or item.get("document_type") or ""
+                    value = str(value).strip()
+                else:
+                    value = ""
+                if value:
+                    normalized.add(value)
+            return normalized
+
+        submitted = document_types(submitted_documents)
+        required = document_types(required_documents)
 
         missing = sorted(required - submitted)
         if missing:
