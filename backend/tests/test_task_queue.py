@@ -188,3 +188,15 @@ def test_stale_worker_cannot_commit_terminal_checkpoint():
         queue_row = db.get(AetherTaskQueueRecord, claim.queue_id)
         assert checkpoint is None
         assert queue_row.status == queue.READY
+
+
+
+def test_case_lease_uses_utc_aware_timestamps():
+    from aether_core.case_store import DatabaseCaseStore
+
+    store = DatabaseCaseStore()
+    assert store.try_claim_case("case-lease-timezone-test", "worker-a", lease_seconds=60)
+    # Reclaim/renew by the same owner must compare the persisted lease safely.
+    assert store.try_claim_case("case-lease-timezone-test", "worker-a", lease_seconds=60)
+    assert store.heartbeat_case("case-lease-timezone-test", "worker-a", lease_seconds=60)
+    store.release_case("case-lease-timezone-test", "worker-a")
