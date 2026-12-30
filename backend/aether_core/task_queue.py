@@ -87,7 +87,7 @@ class DurableTaskQueue:
 
     def claim(self, case_id: str | None = None) -> TaskClaim | None:
         self._ensure_schema()
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         with SessionLocal() as db:
             base = db.query(AetherTaskQueueRecord).filter(
                 AetherTaskQueueRecord.status == self.READY,
@@ -121,7 +121,7 @@ class DurableTaskQueue:
     def renew(self, queue_id: int, worker_id: str, lease_seconds: int | None = None) -> bool:
         """Extend a live lease only while the caller still owns it."""
         self._ensure_schema()
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         duration = lease_seconds or self.lease_seconds
         with SessionLocal() as db:
             updated = db.query(AetherTaskQueueRecord).filter(
@@ -162,7 +162,7 @@ class DurableTaskQueue:
     def complete_with_checkpoint(self, queue_id: int, worker_id: str, case_id: str, task) -> None:
         """Persist the terminal checkpoint and queue completion atomically."""
         self._ensure_schema()
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         with SessionLocal() as db:
             updated = db.query(AetherTaskQueueRecord).filter(
                 AetherTaskQueueRecord.id == queue_id,
@@ -195,7 +195,7 @@ class DurableTaskQueue:
     def assert_lease(self, queue_id: int, worker_id: str) -> None:
         """Fail closed unless this worker still owns an unexpired RUNNING lease."""
         self._ensure_schema()
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         with SessionLocal() as db:
             owned = db.query(AetherTaskQueueRecord.id).filter(
                 AetherTaskQueueRecord.id == queue_id,
@@ -209,7 +209,7 @@ class DurableTaskQueue:
 
     def complete(self, queue_id: int, worker_id: str) -> None:
         self._ensure_schema()
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         with SessionLocal() as db:
             updated = db.query(AetherTaskQueueRecord).filter(
                 AetherTaskQueueRecord.id == queue_id,
@@ -229,7 +229,7 @@ class DurableTaskQueue:
 
     def fail(self, queue_id: int, error: str, worker_id: str, retry: bool = True, retry_delay_seconds: int = 5) -> None:
         self._ensure_schema()
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         with SessionLocal() as db:
             values = {
                 AetherTaskQueueRecord.status: self.READY if retry else self.FAILED,
@@ -252,7 +252,7 @@ class DurableTaskQueue:
 
     def reclaim_expired(self, case_id: str | None = None) -> int:
         self._ensure_schema()
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         with SessionLocal() as db:
             query = db.query(AetherTaskQueueRecord).filter(
                 AetherTaskQueueRecord.status == self.RUNNING,
