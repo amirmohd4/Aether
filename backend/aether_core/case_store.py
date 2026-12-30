@@ -307,7 +307,7 @@ class DatabaseCaseStore:
     def try_claim_case(self, case_id: str, worker_id: str, lease_seconds: int = 120) -> bool:
         """Claim a durable case lease so multiple worker processes do not execute the same case."""
         self._ensure_schema()
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         lease_until = now + timedelta(seconds=max(10, lease_seconds))
         with SessionLocal() as db:
             row = db.get(AetherCaseLeaseRecord, case_id)
@@ -345,7 +345,7 @@ class DatabaseCaseStore:
 
     def heartbeat_case(self, case_id: str, worker_id: str, lease_seconds: int = 120) -> bool:
         self._ensure_schema()
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         with SessionLocal() as db:
             row = db.get(AetherCaseLeaseRecord, case_id)
             if not row or row.locked_by != worker_id:
