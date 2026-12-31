@@ -326,7 +326,14 @@ class DatabaseCaseStore:
                     db.rollback()
                     return False
 
-            if row.locked_by != worker_id and row.lease_until > now:
+            # SQLAlchemy/SQLite may return timezone-aware DateTime columns as
+            # naive datetimes even when aware UTC values were written. Treat
+            # legacy naive lease values as UTC before comparing them with the
+            # current aware UTC clock.
+            lease_until = row.lease_until
+            if lease_until.tzinfo is None:
+                lease_until = lease_until.replace(tzinfo=timezone.utc)
+            if row.locked_by != worker_id and lease_until > now:
                 return False
 
             row.locked_by = worker_id
