@@ -7,12 +7,6 @@ on:
         description: "Type RUN_SYNTHETIC_STAGING_WRITE_PATH to create a synthetic staging case"
         required: true
         type: string
-  push:
-    branches:
-      - aether-mvp-build
-    paths:
-      - ".github/workflows/aether-synthetic-staging-write-path.yml"
-      - "scripts/staging_write_path_smoke.py"
 
 permissions:
   contents: read
@@ -24,7 +18,7 @@ concurrency:
 
 jobs:
   synthetic-write-path:
-    if: ${{ github.event_name == 'push' || inputs.confirmation == 'RUN_SYNTHETIC_STAGING_WRITE_PATH' }}
+    if: ${{ inputs.confirmation == 'RUN_SYNTHETIC_STAGING_WRITE_PATH' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
