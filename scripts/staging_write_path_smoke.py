@@ -74,7 +74,16 @@ class StagingAcceptance:
         # recovering capacity. Retry idempotent reads only; never replay writes.
         max_get_retries = 3 if method.upper() == "GET" else 0
         for attempt in range(max_get_retries + 1):
-            response = self.client.request(method, path, headers=headers, **kwargs)
+            try:
+                response = self.client.request(method, path, headers=headers, **kwargs)
+            except httpx.TimeoutException:
+                # Authentication and storage checks can be slow on a free staging
+                # instance. A GET is safe to retry; writes are deliberately never
+                # replayed because the server may have committed them already.
+                if attempt >= max_get_retries:
+                    raise
+                time.sleep(min(20, 5 * (2 ** attempt)))
+                continue
             if response.status_code == 429 and attempt < max_get_retries:
                 retry_after = response.headers.get("Retry-After", "").strip()
                 try:
@@ -90,7 +99,7 @@ class StagingAcceptance:
                     f"{response.text[:1200]}"
                 )
             return response
-        raise RuntimeError(f"{method} {path} exhausted bounded retry attempts after HTTP 429")
+        raise RuntimeError(f"{method} {path} exhausted bounded retry attempts after transient failures")
 
     def json(self, method: str, path: str, *, headers: dict[str, str], **kwargs) -> dict[str, Any]:
         return self.request(method, path, headers=headers, **kwargs).json()
