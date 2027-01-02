@@ -70,14 +70,27 @@ class StagingAcceptance:
         }
 
     def request(self, method: str, path: str, *, headers: dict[str, str], **kwargs) -> httpx.Response:
-        response = self.client.request(method, path, headers=headers, **kwargs)
-        if response.is_error:
-            # Response bodies are safe to print; never print authorization headers.
-            raise RuntimeError(
-                f"{method} {path} returned HTTP {response.status_code}: "
-                f"{response.text[:1200]}"
-            )
-        return response
+        # Render's free staging service can briefly return 429 while waking or
+        # recovering capacity. Retry idempotent reads only; never replay writes.
+        max_get_retries = 3 if method.upper() == "GET" else 0
+        for attempt in range(max_get_retries + 1):
+            response = self.client.request(method, path, headers=headers, **kwargs)
+            if response.status_code == 429 and attempt < max_get_retries:
+                retry_after = response.headers.get("Retry-After", "").strip()
+                try:
+                    delay = max(1, min(60, int(retry_after)))
+                except ValueError:
+                    delay = min(20, 5 * (2 ** attempt))
+                time.sleep(delay)
+                continue
+            if response.is_error:
+                # Response bodies are safe to print; never print authorization headers.
+                raise RuntimeError(
+                    f"{method} {path} returned HTTP {response.status_code}: "
+                    f"{response.text[:1200]}"
+                )
+            return response
+        raise RuntimeError(f"{method} {path} exhausted bounded retry attempts after HTTP 429")
 
     def json(self, method: str, path: str, *, headers: dict[str, str], **kwargs) -> dict[str, Any]:
         return self.request(method, path, headers=headers, **kwargs).json()
